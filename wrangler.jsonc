@@ -14,7 +14,18 @@
       "binding": "DB",
       "database_name": "monikers-db",
       "database_id": "c52c905e-f9c3-4ba5-9925-c1c37c3ab19d",
+      "preview_database_id": "4ba88b92-7d9c-47e8-8bbf-345e682f84d0",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "monikers-db-preview",
+        "database_id": "4ba88b92-7d9c-47e8-8bbf-345e682f84d0",
+        "migrations_dir": "migrations"
+      }
+    ]
+  }
 }
