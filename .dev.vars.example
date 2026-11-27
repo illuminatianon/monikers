@@ -1,0 +1,7 @@
+# Cloudflare Worker local secrets (copy to .dev.vars for `wrangler dev`)
+# For production, set these with:
+#   npx wrangler secret put APP_PASSCODE
+#   npx wrangler secret put COOKIE_SECRET
+
+APP_PASSCODE=monikers2026
+COOKIE_SECRET=replace-with-64-hex-characters

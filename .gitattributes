@@ -1,0 +1,17 @@
+# Auto-detect text files and normalize line endings to LF
+* text=auto eol=lf
+
+# Audio assets (treat as binary, no line-ending conversion or text diffs)
+*.mp3 binary
+*.wav binary
+*.ogg binary
+*.m4a binary
+
+# Images & fonts
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

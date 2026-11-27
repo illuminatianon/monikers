@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+:root {
+  --bg-ground: #12100e;
+  --bg-surface: #1c1916;
+  --bg-raised: #26221e;
+  --bg-pressed: #312c26;
+
+  --border-subtle: rgba(250, 245, 238, 0.1);
+  --border-strong: rgba(250, 245, 238, 0.2);
+
+  --ink-primary: #faf5ee;
+  --ink-secondary: #b8ada0;
+  --ink-muted: #93887b;
+
+  --accent-gold: #f2b84b;
+  --accent-gold-hover: #f7c768;
+  --accent-gold-ink: #16120d;
+
+  --team-0: #e85d4a;
+  --team-0-soft: rgba(232, 93, 74, 0.16);
+  --team-0-border: rgba(232, 93, 74, 0.55);
+  --team-0-ink: #ff9a8c;
+
+  --team-1: #3b9ee8;
+  --team-1-soft: rgba(59, 158, 232, 0.16);
+  --team-1-border: rgba(59, 158, 232, 0.55);
+  --team-1-ink: #82c8fc;
+
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-ground);
+    color: var(--ink-primary);
+    font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    caret-color: var(--accent-gold);
+  }
+
+  ::selection {
+    background-color: rgba(242, 184, 75, 0.3);
+    color: var(--ink-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  input,
+  select {
+    touch-action: manipulation;
+  }
+
+  /* Custom slim scrollbars for desktop/tablet preview */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg-ground);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(250, 245, 238, 0.16);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(250, 245, 238, 0.28);
+  }
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@keyframes urgent-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.025);
+  }
+}
+
+.animate-urgent {
+  animation: urgent-pulse 0.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-countdown-pop {
+  animation: countdown-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-urgent,
+  .animate-countdown-pop,
+  .animate-sheet-up {
+    animation: none !important;
+  }
+}
