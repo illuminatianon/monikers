@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "monikers-companion",
+  "name": "monikers",
   "main": "worker/index.ts",
   "compatibility_date": "2025-10-01",
   "assets": {
@@ -12,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "monikers-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "c52c905e-f9c3-4ba5-9925-c1c37c3ab19d",
       "migrations_dir": "migrations"
     }
   ]
