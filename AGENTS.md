@@ -22,16 +22,16 @@ Monikers companion app: a mobile-first Vue interface for organizing teams, timin
 ## Development Commands
 
 ```sh
-npm ci
-npm run dev                 # Vite on :5173; proxies /api to Worker on :8787
-npm run dev:worker          # Wrangler local Worker, separate terminal
-MOCK_API=1 npm run dev      # In-memory mock instead of Worker/D1; passcode: monikers
-npm run db:migrate:local    # Apply D1 migrations locally
-npm run typecheck           # Frontend and Worker TypeScript checks
-npm run build               # Frontend type-check and Vite production assets
-npm run preview             # Build, then preview with Wrangler
-npm run db:migrate:remote   # Apply production D1 migrations; requires access
-npm run deploy              # Build and deploy with Wrangler; requires access
+pnpm install --frozen-lockfile
+pnpm dev                    # Vite on :5173; proxies /api to Worker on :8787
+pnpm dev:worker             # Wrangler local Worker, separate terminal
+MOCK_API=1 pnpm dev         # In-memory mock instead of Worker/D1; passcode: monikers
+pnpm db:migrate:local       # Apply D1 migrations locally
+pnpm typecheck              # Frontend and Worker TypeScript checks
+pnpm build                  # Frontend type-check and Vite production assets
+pnpm preview                # Build, then preview with Wrangler
+pnpm db:migrate:remote      # Apply production D1 migrations; requires access
+pnpm deploy                 # Build and deploy with Wrangler; requires access
 ```
 
 ## Code Conventions & Common Patterns
@@ -50,13 +50,13 @@ npm run deploy              # Build and deploy with Wrangler; requires access
 
 ## Runtime/Tooling Preferences
 
-- Use npm and the committed `package-lock.json` (no pinned Node version or Bun requirement). Vite builds the Vue app; Wrangler runs/deploys the Cloudflare Worker, serves `dist/` as SPA assets, and binds D1 as `DB`.
+- Use pnpm and the committed `pnpm-lock.yaml` (no pinned Node version or Bun requirement). Vite builds the Vue app; Wrangler runs/deploys the Cloudflare Worker, serves `dist/` as SPA assets, and binds D1 as `DB`.
 - Copy variable names from `.dev.vars.example` for local Worker secrets (`APP_PASSCODE`, `COOKIE_SECRET`); do not commit `.dev.vars` or local D1 state. The mock keeps auth, players, and games only in memory and does not exercise Worker/D1 behavior.
 
 ## Testing & QA
 
-- There is currently no test runner, test script, test suite, or lint script. Use `npm run typecheck` for static checks; `npm run build` also validates the frontend production build.
-- For manual frontend flows use `MOCK_API=1 npm run dev`; for integration behavior run the local Worker and apply local D1 migrations. Check authentication, game/round transitions, turn logging, and undo against the real Worker when changing API or persistence behavior.
+- There is currently no test runner, test script, test suite, or lint script. Use `pnpm typecheck` for static checks; `pnpm build` also validates the frontend production build.
+- For manual frontend flows use `MOCK_API=1 pnpm dev`; for integration behavior run the local Worker and apply local D1 migrations. Check authentication, game/round transitions, turn logging, and undo against the real Worker when changing API or persistence behavior.
 - Audio URLs expected by `useAudio.ts` are `/audio/countdown.mp3` and `/audio/time_up.mp3`; the current assets include `time_up_1.mp3` instead of `time_up.mp3`, so the latter uses synthesis unless the matching file is provided.
 
 ## Working with Changes
