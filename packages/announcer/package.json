@@ -5,6 +5,6 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "test": "node --test ../../apps/announcer-lab/server/provider-session.test.js"
+    "test": "node --test test/*.test.js"
   }
 }

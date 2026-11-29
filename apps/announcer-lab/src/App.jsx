@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { alignedEntries, canonical, latest, list, mergeEntry, mergeMetrics, variantId } from './session-state.js';
+import { distribution as sorted, metric, percentile, sessionMetrics, validPlayback } from './metrics.js';
+import { historyStale, classifyModifiers, normalizeTag } from '@monikers/announcer';
 
 const request = async (url, options = {}) => {
   const response = await fetch(url, {
@@ -17,49 +20,48 @@ const request = async (url, options = {}) => {
 const put = (url, value) => request(url, { method: 'PUT', body: JSON.stringify(value) });
 const post = (url, value, signal) => request(url, { method: 'POST', body: JSON.stringify(value), signal });
 const pretty = (value) => JSON.stringify(value, null, 2);
-const list = (value) => Array.isArray(value) ? value : [];
+
 const eventText = (event) => {
   if (typeof event === 'string') return event;
   return event?.description || event?.text || event?.name || event?.type || 'Untitled event';
 };
-const latest = (entry) => list(entry?.variants).at(-1);
 const ms = (value) => typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value)} ms` : '—';
-const metric = (metrics, ...keys) => keys.map((key) => metrics?.[key]).find((value) => typeof value === 'number');
 const field = (label, value, onChange, props = {}) => <label className="field"><span>{label}</span><input value={value ?? ''} onChange={(event) => onChange(event.target.value)} {...props} /></label>;
 const area = (label, value, onChange, rows = 4, hint) => <label className="field"><span>{label}</span>{hint && <small>{hint}</small>}<textarea rows={rows} value={value ?? ''} onChange={(event) => onChange(event.target.value)} /></label>;
-const percentile = (values, fraction) => values.length ? values[Math.max(0, Math.ceil(values.length * fraction) - 1)] : null;
-const distribution = (items, key) => list(items).map((item) => metric(latest(item)?.metrics, key)).filter((value) => value != null).sort((a, b) => a - b);
 const tagName = (tag) => typeof tag === 'string' ? tag : tag?.tag || '';
-const tagsIn = (text) => [...String(text || '').matchAll(/\[[^\]\r\n]+\]|\([^()\r\n]+\)/g)].map(([tag]) => tag);
-const summary = (entries, catalog) => {
-  const variants = list(entries).map(latest).filter(Boolean);
+const summary = (session, observations = []) => {
+  const variants = list(session?.entries).map(canonical).filter(Boolean);
   const generated = variants.filter((item) => item.dialogue);
   const counts = new Map();
-  for (const variant of generated) for (const tag of tagsIn(variant.dialogue)) counts.set(tag, (counts.get(tag) || 0) + 1);
-  const requested = list(catalog).map(tagName).filter(Boolean);
-  const values = (key) => variants.map((item) => metric(item.metrics, key) ?? metric(item.metrics?.usage, key)).filter((value) => value != null);
-  const sum = (numbers) => numbers.reduce((total, value) => total + value, 0);
-  const costs = values('cost');
-  const prompt = values('promptTokens');
-  const completion = values('completionTokens');
-  const words = generated.map((item) => item.dialogue.replace(/\[[^\]\r\n]+\]|\([^()\r\n]+\)/g, ' ').trim().split(/\s+/).filter(Boolean).length);
-  const durations = variants.map((item) => metric(item.metrics?.clientTiming, 'audioMediaDurationMs')).filter((value) => value != null);
-  return { variants, generated, counts, requested, promptTokens: sum(prompt), completionTokens: sum(completion),
-    tokenObservations: variants.filter((item) => metric(item.metrics, 'promptTokens', 'completionTokens') != null || metric(item.metrics?.usage, 'promptTokens', 'completionTokens') != null).length, cost: costs.length ? sum(costs) : null,
-    taggedCount: generated.filter((item) => tagsIn(item.dialogue).length > 0).length,
-    unsupportedCount: variants.reduce((total, item) => total + list(item.unsupportedTags).length, 0),
-    averageWords: words.length ? sum(words) / words.length : null,
-    averageMediaMs: durations.length ? sum(durations) / durations.length : null, mediaCount: durations.length };
+  let unknownCount = 0, unauthorizedCount = 0, missingCount = 0, verifiedCount = 0, ineffectiveCount = 0;
+  const catalog = list(session?.config?.modifierCatalog);
+  const requested = list(session?.config?.persona?.modifiers).map(tagName).filter(Boolean);
+  let taggedCount = 0;
+  for (const variant of generated) {
+    const occurrences = classifyModifiers(variant.dialogue, { catalog, selected: requested, observations,
+      model: session?.config?.persona?.ttsModel, provider: variant.requestInspector?.tts?.responseMetadata?.provider,
+      voice: variant.voice || session?.config?.persona?.voice });
+    if (occurrences.length) taggedCount++;
+    missingCount += list(variant.missingModifiers).length;
+    for (const occurrence of occurrences) {
+      const tag = normalizeTag(occurrence.tag);
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+      if (occurrence.state === 'unknown') unknownCount++;
+      if (occurrence.state.startsWith('unselected')) unauthorizedCount++;
+      if (occurrence.verifiedObservations.some((item) => item.effectObservation === 'audible intended effect')) verifiedCount++;
+      if (occurrence.verifiedObservations.some((item) => ['no effect', 'spoken literally'].includes(item.effectObservation))) ineffectiveCount++;
+    }
+  }
+  const metrics = sessionMetrics(session);
+  return { variants, generated, counts, requested, taggedCount, unknownCount, unauthorizedCount,
+    missingCount, verifiedCount, ineffectiveCount, promptTokens: metrics.inputTokens, completionTokens: metrics.outputTokens,
+    tokenObservations: metrics.totalLlm.filter((item) => metric(item.metrics, 'promptTokens', 'completionTokens') != null).length,
+    cost: metrics.selectedLlmCost, averageWords: metrics.words, averageMediaMs: metrics.audioAverage,
+    mediaCount: metrics.selected.filter((item) => metric(item.metrics?.clientTiming, 'audioMediaDurationMs') != null).length };
 };
 const MetricDistribution = ({ label, values }) => <div className="metric-distribution"><span>{label} <small>n={values.length}</small></span><strong>{ms(percentile(values, .5))} / {ms(percentile(values, .95))}</strong></div>;
-const measurementWarnings = (metrics) => {
-  const flags = list(metrics?.measurementFlags).map(String);
-  const playback = Date.parse(metrics?.playbackStartedAt);
-  const tts = Date.parse(metrics?.ttsStartedAt);
-  if (Number.isFinite(playback) && Number.isFinite(tts) && playback < tts) flags.push('Legacy playback-start timestamp predates TTS start; wall-clock data is inconsistent.');
-  return flags;
-};
-const validPlayback = (variant) => measurementWarnings(variant?.metrics).length ? null : metric(variant?.metrics?.clientTiming, 'eventToPlaybackMs', 'dispatchToPlayingMs');
+const measurementWarnings = (metrics) => list(metrics?.measurementFlags).map(String);
+
 
 export default function App() {
   const [bootstrap, setBootstrap] = useState({ personas: [], scenarios: [], sessions: [], modifiers: [], hasKey: false });
@@ -73,6 +75,7 @@ export default function App() {
   const [variantIndex, setVariantIndex] = useState(-1);
   const [historyCount, setHistoryCount] = useState(6);
   const [contextMode, setContextMode] = useState('full');
+  const [promptStrategy, setPromptStrategy] = useState('illustrative');
   const [modifierUsage, setModifierUsage] = useState('');
   const [executionMode, setExecutionMode] = useState('voice');
   const [modifierPolicy, setModifierPolicy] = useState('flag');
@@ -104,20 +107,42 @@ export default function App() {
   const playbackResolve = useRef(null);
   const resumeRef = useRef(null);
   const pausedRef = useRef(false);
+  const pausedAtRef = useRef(null);
+  const pausedTotalRef = useRef(0);
   const notesKey = session ? `monikers-notes:${session.id}` : '';
   const entries = list(session?.entries);
   const selected = entries[selectedIndex];
   const variants = list(selected?.variants);
   const variant = variants[variantIndex < 0 ? variants.length - 1 : variantIndex];
+  let dialogueSource = variant;
+  const seenSources = new Set();
+  while (dialogueSource?.sourceVariantId && !seenSources.has(dialogueSource.sourceVariantId)) {
+    seenSources.add(dialogueSource.sourceVariantId);
+    const source = variants.find((item, index) => variantId(item, index) === dialogueSource.sourceVariantId);
+    if (!source) break;
+    dialogueSource = source;
+  }
+  const llmInspector = dialogueSource?.requestInspector?.llm || variant?.requestInspector?.llm;
   const persona = list(bootstrap.personas).find((item) => item.id === personaId);
   const scenario = list(bootstrap.scenarios).find((item) => item.id === scenarioId);
   const selectedModifiers = (() => { try { return list(personaDraft?.modifiersText === undefined ? personaDraft?.modifiers : JSON.parse(personaDraft.modifiersText)); } catch { return list(personaDraft?.modifiers); } })();
   const catalog = list(bootstrap.modifiers);
   const modifierGroups = Object.groupBy(catalog, (item) => item.category || 'Other');
-  const knownTags = new Set(catalog.map((item) => item.tag));
-  const unknownPersonaTags = selectedModifiers.filter((tag) => !knownTags.has(tag));
+  const knownTags = new Set(catalog.map((item) => normalizeTag(item.tag)));
+  const unknownPersonaTags = selectedModifiers.filter((tag) => !knownTags.has(normalizeTag(tag)));
+  const selectedModifierNames = new Set(selectedModifiers.map(normalizeTag));
+  const setSelectedModifiers = (items, checked) => {
+    const changing = new Set(items.map((item) => normalizeTag(item.tag)));
+    const next = selectedModifiers.filter((tag) => !changing.has(normalizeTag(tag)));
+    if (checked) next.push(...items.map((item) => item.tag));
+    setPersonaDraft({ ...personaDraft, modifiers: next, modifiersText: undefined });
+  };
+  const personaDirty = !!personaDraft && JSON.stringify(personaDraft) !== JSON.stringify(persona);
+  const scenarioDirty = !!scenario && scenarioDraft !== pretty(scenario);
 
   const updateSession = (value) => { sessionRef.current = value; setSession(value); };
+  const applyEntry = (update) => updateSession(mergeEntry(sessionRef.current, update));
+  const applyMetrics = (update) => updateSession(mergeMetrics(sessionRef.current, update));
   const refresh = async () => {
     const data = await request('/api/bootstrap');
     setBootstrap(data);
@@ -143,7 +168,7 @@ export default function App() {
     try { await work(); } catch (failure) { if (failure.name !== 'AbortError') setError(failure.message); }
     finally { setBusy(''); }
   };
-  const savePersona = () => action('Saving persona', async () => {
+  const personaPayload = () => {
     const payload = { ...personaDraft };
     for (const key of ['providerOrder', 'modifiers', 'examples', 'pronunciations']) {
       if (payload[`${key}Text`] !== undefined) {
@@ -152,9 +177,21 @@ export default function App() {
       }
       delete payload[`${key}Text`];
     }
-    const updated = await put(`/api/personas/${encodeURIComponent(personaId)}`, payload);
-    setBootstrap((data) => ({ ...data, personas: data.personas.map((item) => item.id === personaId ? updated || payload : item) }));
+    return payload;
+  };
+  const savePersona = () => action('Saving persona', async () => {
+    const updated = await put(`/api/personas/${encodeURIComponent(personaId)}`, personaPayload());
+    setBootstrap((data) => ({ ...data, personas: data.personas.map((item) => item.id === personaId ? updated : item) }));
+    setPersonaDraft(structuredClone(updated));
     setNotice('Persona saved. New sessions will use this configuration.');
+  });
+  const createPersona = (duplicate = false) => action(duplicate ? 'Duplicating persona' : 'Creating persona', async () => {
+    const source = duplicate ? personaPayload() : { ...persona, name: 'New announcer', systemInstructions: 'Describe this announcer.', examples: [], modifiers: [], pronunciations: [] };
+    const created = await post('/api/personas', { ...source, id: undefined, name: duplicate ? `${source.name} copy` : source.name });
+    setBootstrap((data) => ({ ...data, personas: [...data.personas, created] }));
+    setPersonaId(created.id);
+    setPersonaDraft(structuredClone(created));
+    setNotice(duplicate ? 'Independent persona copy created.' : 'Persona created. Edit and save it before starting a session.');
   });
   const saveModifiers = () => action('Saving modifier catalog', async () => {
     const modifiers = JSON.parse(modifierDraft);
@@ -193,30 +230,46 @@ export default function App() {
   });
   const newSession = async () => {
     if (!personaId || !scenarioId) throw new Error('Select a persona and scenario first.');
-    const created = await post('/api/sessions', { personaId, scenarioId, historyCount: Number(historyCount), contextMode, modifierUsage: modifierUsage || personaDraft?.modifierUsage || 'natural', modifierPolicy });
+    if (personaDirty || scenarioDirty) throw new Error('Save persona and scenario edits before creating a session; generation uses saved snapshots.');
+    const created = await post('/api/sessions', { personaId, scenarioId, historyCount: Number(historyCount), contextMode,
+      modifierUsage: modifierUsage || persona?.modifierUsage || 'natural', modifierPolicy, promptStrategy });
     updateSession(created); setSelectedIndex(0); setVariantIndex(-1); setComparisonId(''); setComparison(null);
-    setBootstrap((data) => ({ ...data, sessions: [created, ...data.sessions.filter((item) => item.id !== created.id)] }));
+    const sessionSummary = { id: created.id, createdAt: created.createdAt, eventCount: created.entries.length,
+      config: { personaId, scenarioId, personaName: persona?.name, scenarioName: scenario?.name } };
+    setBootstrap((data) => ({ ...data, sessions: [sessionSummary, ...data.sessions.filter((item) => item.id !== created.id)] }));
     return created;
   };
-  const generate = async (activeSession, index, stage = 'all', dispatchAt = performance.now()) => {
+  const generate = async (activeSession, index, stage = 'all', dispatchAt = performance.now(), sourceVariantId = null) => {
     controllerRef.current = new AbortController();
     const requestAt = performance.now();
-    const result = await post(`/api/sessions/${encodeURIComponent(activeSession.id)}/events/${index}/generate`, { stage, modifierPolicy, clientDispatchAt: new Date().toISOString(), clientTiming: { eventToRequestMs: requestAt - dispatchAt } }, controllerRef.current.signal);
+    const result = await post(`/api/sessions/${encodeURIComponent(activeSession.id)}/events/${index}/generate`,
+      { stage, modifierPolicy, ...(sourceVariantId ? { variantId: sourceVariantId } : {}), clientDispatchAt: new Date().toISOString(),
+        clientTiming: { eventToRequestMs: requestAt - dispatchAt } }, controllerRef.current.signal);
     const responseAt = performance.now();
-    const variantIndex = list(result.entries[index]?.variants).length - 1;
-    const timed = variantIndex >= 0 ? await post(`/api/sessions/${encodeURIComponent(activeSession.id)}/events/${index}/timing`, { variantIndex, clientTiming: { eventToRequestMs: requestAt - dispatchAt, responseReceivedMs: responseAt - dispatchAt } }, controllerRef.current.signal) : result;
-    updateSession(timed);
+    const generatedVariant = result.entry.variants.at(-1);
+    if (generatedVariant) generatedVariant.metrics = { ...generatedVariant.metrics,
+      serializationMs: result.serializationMs, saveMs: result.saveMs,
+      transportMs: Math.max(0, responseAt - requestAt - (generatedVariant.metrics.backendTotalMs || 0) -
+        (result.serializationMs || 0) - (result.saveMs || 0)) };
+    const updated = mergeEntry(sessionRef.current, result);
+    updateSession(updated);
+    const createdIndex = list(result.entry.variants).length - 1;
+    const id = variantId(result.entry.variants[createdIndex], createdIndex);
     controllerRef.current = null;
-    return { session: timed, timing: { dispatchAt, requestAt, responseAt } };
+    post(`/api/sessions/${encodeURIComponent(activeSession.id)}/events/${index}/timing`,
+      { variantId: id, clientTiming: { eventToRequestMs: requestAt - dispatchAt, responseReceivedMs: responseAt - dispatchAt } })
+      .then(applyMetrics).catch((failure) => setNotice(`Generation timing not saved: ${failure.message}`));
+    return { session: updated, variantId: id, timing: { dispatchAt, requestAt, responseAt } };
   };
   const skip = (index) => action('Skipping event', async () => {
     const result = await post(`/api/sessions/${encodeURIComponent(session.id)}/events/${index}/skip`, {});
-    updateSession(result);
-    setSelectedIndex(Math.min(index + 1, result.entries.length - 1));
+    applyEntry(result);
+    setSelectedIndex(Math.min(index + 1, session.entries.length - 1));
   });
   const stop = () => {
     runRef.current++; controllerRef.current?.abort(); controllerRef.current = null;
     pausedRef.current = false; resumeRef.current?.(); resumeRef.current = null;
+    pausedAtRef.current = null; pausedTotalRef.current = 0;
     audioRef.current?.pause(); if (audioRef.current) audioRef.current.currentTime = 0;
     playbackResolve.current?.(); playbackResolve.current = null;
     stateRef.current = 'idle'; setRunState('idle');
@@ -224,10 +277,13 @@ export default function App() {
   const pause = () => {
     if (stateRef.current !== 'running') return;
     pausedRef.current = true; stateRef.current = 'paused'; setRunState('paused');
+    pausedAtRef.current = performance.now();
     audioRef.current?.pause();
   };
   const resume = () => {
     if (stateRef.current !== 'paused') return;
+    if (pausedAtRef.current != null) pausedTotalRef.current += performance.now() - pausedAtRef.current;
+    pausedAtRef.current = null;
     pausedRef.current = false; stateRef.current = 'running'; setRunState('running');
     if (audioRef.current?.src && playbackResolve.current) audioRef.current.play().catch((failure) => setError(`Playback could not resume: ${failure.message}`));
     resumeRef.current?.(); resumeRef.current = null;
@@ -247,10 +303,14 @@ export default function App() {
     let playingAt = null;
     let endedAt = null;
     let startedAtIso = null;
+    let pausesBeforePlaying = 0;
     let endedAtIso = null;
     await new Promise((resolve, reject) => {
       playbackResolve.current = resolve;
-      audio.onplaying = () => { if (playingAt === null) { playingAt = performance.now(); startedAtIso = new Date().toISOString(); } };
+      audio.onplaying = () => { if (playingAt === null) {
+        playingAt = performance.now(); startedAtIso = new Date().toISOString();
+        pausesBeforePlaying = Math.max(0, pausedTotalRef.current - (generationTiming?.pausedBaseline || 0));
+      } };
       audio.onended = () => { endedAt = performance.now(); endedAtIso = new Date().toISOString(); resolve(); };
       audio.onerror = () => reject(new Error(`Audio for event ${index + 1} could not be loaded.`));
       audio.play().catch(reject);
@@ -260,16 +320,24 @@ export default function App() {
     if (playingAt === null || endedAt === null) { setError('Audio ended without a playback-start event; timing was not recorded.'); return; }
     const duration = endedAt - playingAt;
     const timing = { playbackDurationMs: duration };
+    let operatorPauseMs = 0;
     if (generationTiming && playbackKind === 'live') {
       timing.dispatchToRequestMs = generationTiming.requestAt - generationTiming.dispatchAt;
       timing.requestToResponseMs = generationTiming.responseAt - generationTiming.requestAt;
       timing.responseToPlayingMs = playingAt - generationTiming.responseAt;
       timing.dispatchToPlayingMs = playingAt - generationTiming.dispatchAt;
+      operatorPauseMs = pausesBeforePlaying;
     }
-    try {
-      const result = await post(`/api/sessions/${encodeURIComponent(current.id)}/playback`, { index, kind: playbackKind, startedAt: startedAtIso, endedAt: endedAtIso, timing, duration, clientTiming: { eventToRequestMs: timing.dispatchToRequestMs, responseReceivedMs: timing.dispatchToPlayingMs == null ? undefined : timing.dispatchToRequestMs + timing.requestToResponseMs, audioLoadMs: playingAt - loadAt, eventToPlaybackMs: timing.dispatchToPlayingMs, playbackWallMs: duration, audioMediaDurationMs: Number.isFinite(audio.duration) ? audio.duration * 1000 : undefined, bufferedPlayback: true } });
-      updateSession(result);
-    } catch (failure) { setError(`Playback finished, but its timing was not saved: ${failure.message}`); }
+    const actualIndex = current.entries[index].variants.findIndex((item) => item === chosen);
+    const playedId = variantId(chosen, actualIndex);
+    post(`/api/sessions/${encodeURIComponent(current.id)}/playback`, { index, variantId: playedId, kind: playbackKind,
+      startedAt: startedAtIso, endedAt: endedAtIso, timing, duration,
+      clientTiming: { eventToRequestMs: timing.dispatchToRequestMs,
+        responseReceivedMs: timing.dispatchToPlayingMs == null ? undefined : timing.dispatchToRequestMs + timing.requestToResponseMs,
+        audioLoadMs: playingAt - loadAt, eventToPlaybackMs: timing.dispatchToPlayingMs == null ? undefined : timing.dispatchToPlayingMs - operatorPauseMs,
+        operatorPauseMs, playbackWallMs: duration, audioMediaDurationMs: Number.isFinite(audio.duration) ? audio.duration * 1000 : undefined,
+        bufferedPlayback: true } })
+      .then(applyMetrics).catch((failure) => setNotice(`Playback timing not saved for event ${index + 1}: ${failure.message}`));
   };
   const run = async ({ restart = false, single = false, pregen = false, replay = false, textOnly = false } = {}) => {
     if (stateRef.current === 'running') return;
@@ -281,21 +349,24 @@ export default function App() {
       let current = restart || !sessionRef.current ? await newSession() : sessionRef.current;
       if (token !== runRef.current) return;
       const start = restart || replay ? 0 : selectedIndex;
-      if (replay && !current.entries.some((item) => latest(item)?.audioUrl)) throw new Error('Generate audio before replaying this session.');
+      if (replay && !current.entries.some((item) => canonical(item)?.audioUrl)) throw new Error('Generate audio before replaying this session.');
       for (let index = start; index < current.entries.length && token === runRef.current; index++) {
         await awaitResume(token);
         if (token !== runRef.current) break;
         if (current.entries[index]?.status === 'skipped') continue;
-        let chosen = latest(current.entries[index]);
+        let chosen = canonical(current.entries[index]);
         let generatedNow = false;
         let generationTiming = null;
         if (!replay && (textOnly ? !chosen?.dialogue : !chosen?.audioUrl)) {
           const dispatchAt = performance.now();
-          const generated = await generate(current, index, chosen?.dialogue ? 'tts' : textOnly ? 'llm' : 'all', dispatchAt);
+          const pausedBaseline = pausedTotalRef.current;
+          const chosenIndex = current.entries[index].variants.indexOf(chosen);
+          const generated = await generate(current, index, chosen?.dialogue ? 'tts' : textOnly ? 'llm' : 'all', dispatchAt,
+            chosen?.dialogue ? variantId(chosen, chosenIndex) : null);
           if (token !== runRef.current) break;
           current = generated.session;
           chosen = latest(current.entries[index]);
-          generationTiming = generated.timing;
+          generationTiming = { ...generated.timing, pausedBaseline };
           generatedNow = true;
         }
         if (pregen || textOnly) {
@@ -305,7 +376,7 @@ export default function App() {
         if (replay && !chosen?.audioUrl) continue;
         if (replay) {
           const delay = replayTiming === 'latency'
-            ? metric(chosen?.metrics, 'eventToPlaybackMs') ?? ((metric(chosen?.metrics, 'llmMs') || 0) + (metric(chosen?.metrics, 'ttsMs') || 0))
+            ? validPlayback(chosen) ?? ((metric(chosen?.metrics, 'llmMs') || 0) + (metric(chosen?.metrics, 'ttsMs') || 0))
             : index > start ? Number(interEventGap) : 0;
           if (delay > 0) {
             await new Promise((resolve) => { const timer = setTimeout(resolve, delay); resumeRef.current = () => { clearTimeout(timer); resolve(); }; });
@@ -323,10 +394,16 @@ export default function App() {
     }
   };
   const retry = (stage) => action(`Retrying ${stage}`, async () => {
-    const { session: updated } = await generate(session, selectedIndex, stage);
+    const selectedVariantId = variant ? variantId(variant, variants.indexOf(variant)) : null;
+    await generate(session, selectedIndex, stage, performance.now(), stage === 'tts' ? selectedVariantId : null);
     setVariantIndex(-1);
-    setNotice(`${stage === 'all' ? 'Full generation' : stage.toUpperCase()} finished. Earlier variants remain available.`);
-    return updated;
+    setNotice(`${stage === 'all' ? 'Full generation' : stage.toUpperCase()} finished. Earlier variants remain available; adopt one to change subsequent history.`);
+  });
+  const adopt = () => action('Adopting performance', async () => {
+    const result = await post(`/api/sessions/${encodeURIComponent(session.id)}/events/${selectedIndex}/adopt`,
+      { variantId: variantId(variant, variants.indexOf(variant)) });
+    applyEntry(result);
+    setNotice('Canonical performance changed. Later variants with different historical context are marked stale; they are not regenerated.');
   });
   const generateSessionAudio = () => action('Generating session audio', async () => {
     if (!session) throw new Error('Start or open a text-only session first.');
@@ -334,8 +411,9 @@ export default function App() {
     let count = 0;
     for (let index = 0; index < current.entries.length; index++) {
       const entry = current.entries[index];
-      if (entry.status === 'skipped' || !latest(entry)?.dialogue || latest(entry)?.audioUrl) continue;
-      const generated = await generate(current, index, 'tts');
+      const selected = canonical(entry);
+      if (entry.status === 'skipped' || !selected?.dialogue || selected?.audioUrl) continue;
+      const generated = await generate(current, index, 'tts', performance.now(), variantId(selected, entry.variants.indexOf(selected)));
       current = generated.session;
       count++;
     }
@@ -387,22 +465,24 @@ export default function App() {
     setNotes(next);
     localStorage.setItem(notesKey, JSON.stringify(next));
   };
-  const summaries = entries.map((item) => latest(item)).filter(Boolean);
+  const summaries = entries.map(canonical).filter(Boolean);
   const audioCount = summaries.filter((item) => item.audioUrl).length;
-  const generationTime = (item) => {
-    const llm = metric(item?.metrics, 'llmMs');
-    const tts = metric(item?.metrics, 'ttsMs');
-    return llm == null || tts == null ? null : llm + tts;
-  };
-  const timingValues = summaries.map(validPlayback).filter((value) => value != null).sort((a, b) => a - b);
-  const generationValues = summaries.map(generationTime).filter((value) => typeof value === 'number').sort((a, b) => a - b);
+  const activeMetrics = sessionMetrics(session);
+  const otherMetrics = sessionMetrics(comparison);
+  const timingValues = activeMetrics.playback;
+  const generationValues = activeMetrics.combined;
   const mean = timingValues.length ? timingValues.reduce((a, b) => a + b, 0) / timingValues.length : null;
-  const comparisonValues = list(comparison?.entries).map((item) => validPlayback(latest(item))).filter((value) => value != null).sort((a, b) => a - b);
-  const activeSummary = summary(entries, session?.config?.persona?.modifiers);
-  const otherSummary = summary(comparison?.entries, comparison?.config?.persona?.modifiers);
-  const tokens = activeSummary.promptTokens + activeSummary.completionTokens;
-  const costs = activeSummary.cost == null ? [] : [activeSummary.cost];
-  const totalAudioDuration = summaries.reduce((sum, item) => sum + (metric(item.metrics?.clientTiming, 'audioMediaDurationMs') ?? metric(item.metrics, 'playbackDurationMs') ?? 0), 0);
+  const aligned = alignedEntries(session, comparison);
+  const comparisonValues = sorted(aligned.map(([, entry]) => validPlayback(canonical(entry))));
+  const comparedEvent = canonical(aligned.find(([entry]) => entry === selected)?.[1]);
+  const activeSummary = summary(session, auditions);
+  const otherSummary = summary(comparison, auditions);
+  const totalAudioDuration = activeMetrics.audioTotal;
+  const selectedStale = variant && session ? historyStale(session, selectedIndex, variant) : null;
+  const variantModifiers = variant?.dialogue ? classifyModifiers(variant.dialogue, {
+    catalog: session?.config?.modifierCatalog || [], selected: session?.config?.persona?.modifiers || [], observations: auditions,
+    model: session?.config?.persona?.ttsModel, provider: variant.requestInspector?.tts?.responseMetadata?.provider,
+    voice: variant.voice }) : [];
 
   return <div className="lab-shell">
     <header className="topbar">
@@ -413,20 +493,33 @@ export default function App() {
     <div className="workspace">
       <aside className="config-panel" aria-label="Configuration">
         <div className="rail-heading"><h2>Configuration</h2><span>Setup</span></div>
-        <section className="panel-section"><div className="section-heading"><h3>Persona</h3><button className="button button-small" onClick={savePersona} disabled={!personaDraft || !!busy}>Save persona</button></div>
-          <label className="field"><span>Choose persona</span><select value={personaId} onChange={(event) => setPersonaId(event.target.value)}>{list(bootstrap.personas).map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}</select></label>
+        <section className="panel-section"><div className="section-heading"><h3>Persona</h3><div className="inline-actions"><button className="button button-small" onClick={() => createPersona()} disabled={!persona || !!busy}>New</button><button className="button button-small" onClick={() => createPersona(true)} disabled={!persona || !!busy}>Duplicate</button><button className="button button-small" onClick={savePersona} disabled={!personaDirty || !!busy}>Save persona</button></div></div>
+          <label className="field"><span>Choose persona</span><select value={personaId} onChange={(event) => { if (!personaDirty || window.confirm('Discard unsaved persona edits?')) setPersonaId(event.target.value); }}>{list(bootstrap.personas).map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}</select></label>
+          {personaDirty && <p className="tag-warning" role="status">Unsaved persona changes. Save before starting a new session.</p>}
           {personaDraft && <div className="editor-fields">
             {field('Name', personaDraft.name, (value) => setPersonaDraft({ ...personaDraft, name: value }))}
             {area('Description', personaDraft.description, (value) => setPersonaDraft({ ...personaDraft, description: value }), 2)}
             {area('System instructions', personaDraft.systemInstructions, (value) => setPersonaDraft({ ...personaDraft, systemInstructions: value }), 5)}
             <div className="field-row">{field('Model', personaDraft.model, (value) => setPersonaDraft({ ...personaDraft, model: value }))}{field('Temperature', personaDraft.temperature, (value) => setPersonaDraft({ ...personaDraft, temperature: value === '' ? '' : Number(value) }), { type: 'number', step: '.1', min: 0, max: 2 })}</div>
+            {field('Explicit model variant · suffix', personaDraft.modelVariant || '', (value) => setPersonaDraft({ ...personaDraft, modelVariant: value }), { placeholder: 'e.g. nitro; empty uses base model' })}
             <label className="field"><span>Reasoning effort</span><select value={personaDraft.reasoningEffort || ''} onChange={(event) => setPersonaDraft({ ...personaDraft, reasoningEffort: event.target.value })}><option value="">Provider default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
             {area('Provider order · JSON', personaDraft.providerOrderText ?? pretty(personaDraft.providerOrder ?? []), (value) => setPersonaDraft({ ...personaDraft, providerOrderText: value }), 2)}
-            <label className="check-field"><input type="checkbox" checked={!!personaDraft.fastMode} onChange={(event) => setPersonaDraft({ ...personaDraft, fastMode: event.target.checked })} /> Fast mode</label>
+            <label className="field"><span>Provider sorting</span><select value={personaDraft.providerSort || ''} onChange={(event) => setPersonaDraft({ ...personaDraft, providerSort: event.target.value })}><option value="">OpenRouter default</option><option value="latency">Lowest latency</option><option value="throughput">Highest throughput</option><option value="price">Lowest price</option></select></label>
+            <label className="field"><span>Requested service tier</span><select value={personaDraft.serviceTier || ''} onChange={(event) => setPersonaDraft({ ...personaDraft, serviceTier: event.target.value })}><option value="">Provider default</option><option value="default">Standard</option><option value="priority">Priority</option><option value="ultrafast">Ultrafast</option><option value="flex">Flex</option></select></label>
+            <label className="check-field"><input type="checkbox" checked={!!personaDraft.fastMode} onChange={(event) => setPersonaDraft({ ...personaDraft, fastMode: event.target.checked })} /> Legacy Nitro routing (throughput sort; priority endpoints eligible, not guaranteed)</label>
+            {personaDraft.fastMode && (personaDraft.providerSort || personaDraft.modelVariant || personaDraft.model !== 'openai/gpt-5.6-luna') && <p className="tag-warning">Disable Legacy Nitro routing before changing the model variant, base model, or provider sorting.</p>}
             <div className="field-row">{field('TTS model', personaDraft.ttsModel, (value) => setPersonaDraft({ ...personaDraft, ttsModel: value }))}{field('Voice', personaDraft.voice, (value) => setPersonaDraft({ ...personaDraft, voice: value }))}</div>
             {area('Delivery instructions · experimental', personaDraft.ttsInstructions, (value) => setPersonaDraft({ ...personaDraft, ttsInstructions: value }), 2, 'Seed TTS does not accept instructions; this field is inactive for Seed.')}
             <label className="field"><span>Modifier usage</span><select value={personaDraft.modifierUsage || 'natural'} onChange={(event) => setPersonaDraft({ ...personaDraft, modifierUsage: event.target.value })}><option value="natural">Natural · optional</option><option value="encouraged">Encouraged · use when suitable</option><option value="required">Required · include a selected tag</option></select></label>
-            <div className="modifier-picker"><strong>Persona modifiers</strong><small>Select catalog tags by category. Experimental tags can be added below and remain available under Flag.</small>{Object.entries(modifierGroups).map(([category, items]) => <details key={category}><summary>{category} · {items.filter((item) => selectedModifiers.includes(item.tag)).length}/{items.length} selected</summary><fieldset><legend className="sr-only">{category}</legend><label className="check-field"><input type="checkbox" checked={items.length > 0 && items.every((item) => selectedModifiers.includes(item.tag))} onChange={(event) => { const tags = new Set(selectedModifiers); items.forEach((item) => event.target.checked ? tags.add(item.tag) : tags.delete(item.tag)); setPersonaDraft({ ...personaDraft, modifiers: [...tags], modifiersText: undefined }); }} /> Select all in {category}</label>{items.map((item) => <label className="check-field" key={item.tag} title={item.description}><input type="checkbox" checked={selectedModifiers.includes(item.tag)} onChange={(event) => { const tags = new Set(selectedModifiers); event.target.checked ? tags.add(item.tag) : tags.delete(item.tag); setPersonaDraft({ ...personaDraft, modifiers: [...tags], modifiersText: undefined }); }} /><code>{item.tag}</code><span>{item.description}</span></label>)}</fieldset></details>)}</div>
+            <div className="modifier-picker"><strong>Persona modifiers</strong><small>Select catalog tags by category. Experimental tags can be added below and remain available under Flag.</small>
+              {Object.entries(modifierGroups).map(([category, items]) => <details key={category}>
+                <summary>{category} · {items.filter((item) => selectedModifierNames.has(normalizeTag(item.tag))).length}/{items.length} selected</summary>
+                <fieldset><legend className="sr-only">{category}</legend>
+                  <label className="check-field"><input type="checkbox" checked={items.length > 0 && items.every((item) => selectedModifierNames.has(normalizeTag(item.tag)))} onChange={(event) => setSelectedModifiers(items, event.target.checked)} /> Select all in {category}</label>
+                  {items.map((item) => <label className="check-field" key={item.tag} title={item.description}><input type="checkbox" checked={selectedModifierNames.has(normalizeTag(item.tag))} onChange={(event) => setSelectedModifiers([item], event.target.checked)} /><code>{item.tag}</code><span>{item.description}</span></label>)}
+                </fieldset>
+              </details>)}
+            </div>
             {unknownPersonaTags.length > 0 && <p className="tag-warning">Experimental / unknown: {unknownPersonaTags.join(', ')}. Flag warns and passes these through to TTS.</p>}
             <label className="field"><span>Experimental modifier tags · JSON array</span><small>Include every selected tag; edit this to add custom tags not in the catalog.</small><textarea rows={3} value={personaDraft.modifiersText ?? pretty(selectedModifiers)} onChange={(event) => setPersonaDraft({ ...personaDraft, modifiersText: event.target.value })} /></label>
             {['examples', 'pronunciations'].map((key) => <label className="field" key={key}><span>{key[0].toUpperCase() + key.slice(1)} · JSON</span><textarea rows={3} value={personaDraft[`${key}Text`] ?? pretty(personaDraft[key] ?? [])} onChange={(event) => setPersonaDraft({ ...personaDraft, [`${key}Text`]: event.target.value })} /></label>)}
@@ -445,38 +538,60 @@ export default function App() {
             <label className="compact-field">Mode<select value={mode} onChange={(event) => setMode(event.target.value)}><option value="live">Live sequence</option><option value="manual">Manual step</option><option value="pregen">Pregenerate</option><option value="replay">Replay</option></select></label>
             <label className="compact-field">Execution<select value={executionMode} onChange={(event) => setExecutionMode(event.target.value)}><option value="voice">Dialogue + audio</option><option value="text">Text only · LLM</option></select></label>
             <label className="compact-field">Context<select value={contextMode} onChange={(event) => setContextMode(event.target.value)}><option value="full">Full history</option><option value="recent">Recent events</option><option value="none">No history</option></select></label>
+            <label className="compact-field">Examples<select value={promptStrategy} onChange={(event) => setPromptStrategy(event.target.value)}><option value="illustrative">Illustrative · baseline</option><option value="pairs">User / assistant pairs</option><option value="none">No examples</option></select></label>
             <label className="compact-field">Modifier use<select value={modifierUsage} onChange={(event) => setModifierUsage(event.target.value)}><option value="">Persona default</option><option value="natural">Natural</option><option value="encouraged">Encouraged</option><option value="required">Required</option></select></label>
             <label className="compact-field">History events<input type="number" min="0" max="100" value={historyCount} onChange={(event) => setHistoryCount(event.target.value)} /></label>
             <label className="compact-field">Unsupported tags<select value={modifierPolicy} onChange={(event) => setModifierPolicy(event.target.value)}><option value="flag">Flag</option><option value="strip">Strip</option><option value="regenerate">Regenerate</option></select></label>
             {mode === 'replay' && <label className="compact-field">Playback<select value={replayTiming} onChange={(event) => setReplayTiming(event.target.value)}><option value="continuous">Continuous</option><option value="latency">Simulate original latency</option></select></label>}
             {mode === 'replay' && replayTiming === 'continuous' && <label className="compact-field">Gap between clips · ms<input type="number" min="0" step="100" value={interEventGap} onChange={(event) => setInterEventGap(event.target.value)} /></label>}
           </div>
-          <div className="transport-actions"><button className="button button-primary" onClick={() => run({ single: mode === 'manual', pregen: mode === 'pregen', replay: mode === 'replay', textOnly: executionMode === 'text' && mode !== 'replay' })} disabled={runState === 'running' || !!busy || (!session && mode === 'replay')}>{runState === 'paused' ? 'Resume' : mode === 'replay' ? 'Replay' : mode === 'manual' ? executionMode === 'text' ? 'Step dialogue' : 'Step event' : executionMode === 'text' ? 'Generate dialogue' : mode === 'pregen' ? 'Pregenerate' : 'Run sequence'}</button><button className="button" onClick={pause} disabled={runState !== 'running'}>Pause</button><button className="button" onClick={stop} disabled={runState === 'idle'}>Stop</button><button className="button" onClick={() => run({ restart: true, single: mode === 'manual', pregen: mode === 'pregen', textOnly: executionMode === 'text' })} disabled={runState !== 'idle' || !!busy}>New run</button><button className="button" onClick={generateSessionAudio} disabled={!session || runState !== 'idle' || !!busy || !entries.some((item) => latest(item)?.dialogue && !latest(item)?.audioUrl)}>Generate all missing audio</button></div>
+          <div className="transport-actions"><button className="button button-primary" onClick={() => run({ single: mode === 'manual', pregen: mode === 'pregen', replay: mode === 'replay', textOnly: executionMode === 'text' && mode !== 'replay' })} disabled={runState === 'running' || !!busy || (!session && mode === 'replay')}>{runState === 'paused' ? 'Resume' : mode === 'replay' ? 'Replay' : mode === 'manual' ? executionMode === 'text' ? 'Step dialogue' : 'Step event' : executionMode === 'text' ? 'Generate dialogue' : mode === 'pregen' ? 'Pregenerate' : 'Run sequence'}</button><button className="button" onClick={pause} disabled={runState !== 'running'}>Pause</button><button className="button" onClick={stop} disabled={runState === 'idle'}>Stop</button><button className="button" onClick={() => run({ restart: true, single: mode === 'manual', pregen: mode === 'pregen', textOnly: executionMode === 'text' })} disabled={runState !== 'idle' || !!busy}>New run</button><button className="button" onClick={generateSessionAudio} disabled={!session || runState !== 'idle' || !!busy || !entries.some((item) => canonical(item)?.dialogue && !canonical(item)?.audioUrl)}>Generate all missing audio</button></div>
           {busy === 'Generating session audio' && <button className="button button-small audition-cancel" onClick={() => controllerRef.current?.abort()}>Cancel batch audio</button>}
-          <p className="transport-caption">Text-only execution generates dialogue without TTS. Add audio later for one event or every text-only event without another LLM call. New sessions snapshot the context and modifier policy. Replay uses stored clips; simulated latency is not a measured replay delay.</p>
+          <p className="transport-caption">New sessions snapshot the saved persona, script, history, examples and modifier policy. Replay uses stored clips; simulated latency is not measured latency. Text-only sessions can add audio later without another LLM call.</p>
         </section>
-        <div className="run-content"><section className="event-queue" aria-label="Event queue"><div className="content-heading"><h2>Event queue</h2><span>{session ? `${audioCount} / ${entries.length} voiced` : 'No session'}</span></div>{session ? <div className="queue-list">{entries.map((entry, index) => { const current = latest(entry); return <button key={index} className={`queue-item ${selectedIndex === index ? 'selected' : ''}`} onClick={() => { setSelectedIndex(index); setVariantIndex(-1); }}><span className="queue-index">{String(index + 1).padStart(2, '0')}</span><span className="queue-detail"><strong>{eventText(entry.event)}</strong><small>{entry.event?.type && entry.event.type !== eventText(entry.event) ? entry.event.type : current?.error ? 'Generation failed' : current?.audioUrl ? 'Audio ready' : current?.dialogue ? 'Dialogue ready' : entry.status || 'Queued'}</small></span><span className={`queue-state ${current?.error ? 'failed' : current?.audioUrl ? 'complete' : ''}`} aria-label={current?.error ? 'Error' : current?.audioUrl ? 'Audio ready' : 'Pending'} /></button>; })}</div> : <div className="empty-state"><strong>Start with a script.</strong><p>Choose a persona and scenario, then run or pregenerate. Your event queue will appear here.</p></div>}</section>
+        <div className="run-content"><section className="event-queue" aria-label="Event queue">
+          <div className="content-heading"><h2>Event queue</h2><span>{session ? `${audioCount} / ${entries.length} canonical clips` : 'No session'}</span></div>
+          {session ? <div className="queue-list">{entries.map((entry, index) => {
+            const current = canonical(entry) || latest(entry);
+            const state = current?.error ? 'Generation failed' : current?.audioUrl ? 'Audio ready' : current?.dialogue ? 'Dialogue ready' : entry.status || 'Queued';
+            return <button key={index} className={`queue-item ${selectedIndex === index ? 'selected' : ''}`} onClick={() => { setSelectedIndex(index); setVariantIndex(-1); }}>
+              <span className="queue-index">{String(index + 1).padStart(2, '0')}</span>
+              <span className="queue-detail"><strong>{eventText(entry.event)}</strong><small>{entry.event?.type && entry.event.type !== eventText(entry.event) ? `${entry.event.type} · ${state}` : state}</small></span>
+              <span className={`queue-state ${current?.error ? 'failed' : current?.audioUrl ? 'complete' : ''}`} aria-label={state} />
+            </button>;
+          })}</div> : <div className="empty-state"><strong>Start with a script.</strong><p>Choose a persona and scenario, then run or pregenerate. Your event queue will appear here.</p></div>}</section>
         <section className="transcript" aria-label="Transcript">
           <div className="content-heading"><h2>Transcript</h2>{selected && <span>Event {selectedIndex + 1} of {entries.length}</span>}</div>
           {selected ? <>
             <div className="event-source"><span>Source event</span><p>{eventText(selected.event)}</p>{typeof selected.event === 'object' && <details><summary>Raw event JSON</summary><pre>{pretty(selected.event)}</pre></details>}</div>
             <div className="transcript-body">
               <div className="section-heading"><h3>Announcer response</h3><span className="variant-count">{variants.length ? `${variants.length} variant${variants.length === 1 ? '' : 's'}` : 'Awaiting generation'}</span></div>
-              {variants.length > 1 && <label className="field variant-select"><span>Inspect variant</span><select value={variantIndex < 0 ? variants.length - 1 : variantIndex} onChange={(event) => setVariantIndex(Number(event.target.value))}>{variants.map((item, index) => <option key={index} value={index}>Variant {index + 1}{index === variants.length - 1 ? ' · latest' : ''}{item.error ? ' · error' : ''}</option>)}</select></label>}
+              {variants.length > 1 && <label className="field variant-select"><span>Inspect variant</span><select value={variantIndex < 0 ? variants.length - 1 : variantIndex} onChange={(event) => setVariantIndex(Number(event.target.value))}>{variants.map((item, index) => <option key={variantId(item, index)} value={index}>Variant {index + 1}{index === variants.length - 1 ? ' · latest generated' : ''}{canonical(selected) === item ? ' · canonical' : ''}{item.error ? ' · error' : ''}</option>)}</select></label>}
               {variant ? <>
                 <blockquote>{variant.dialogue || 'No dialogue produced yet.'}</blockquote>
+                <p className="session-id">{canonical(selected) === variant ? 'Canonical performance' : 'Alternative performance'} · {variant.id || `Legacy variant ${variants.indexOf(variant) + 1}`}{variant.sourceVariantId ? ` · audio from ${variant.sourceVariantId.slice(0, 8)}` : ''}</p>
+                {selectedStale === true && <p className="tag-warning">History changed since this dialogue was generated. Adopted earlier performances differ; this variant was not regenerated.</p>}
                 {variant.error && <p className="inline-error">{typeof variant.error === 'string' ? variant.error : `${variant.error.stage ? `${variant.error.stage.toUpperCase()}: ` : ''}${variant.error.message || 'Generation failed.'}`}</p>}
-                <div className="variant-meta"><span>{variant.model || 'Model not recorded'}</span><span>{variant.provider || 'Provider not recorded'}</span><span>{variant.voice || 'Voice not recorded'}</span></div>
+                <div className="variant-meta"><span>Model: {llmInspector?.responseMetadata?.actual?.model || 'unverified'}</span><span>Provider: {llmInspector?.responseMetadata?.actual?.provider || variant.provider || 'unverified'}</span><span>Tier: {llmInspector?.responseMetadata?.actual?.serviceTier || 'unverified'}</span><span>Reasoning: {llmInspector?.responseMetadata?.actual?.reasoningEffort || 'unverified'}</span><span>Voice: {variant.voice || 'unverified'}</span></div>
                 {variant.ttsInput && <details><summary>TTS input</summary><p className="detail-copy">{variant.ttsInput}</p></details>}
-                {list(variant.unsupportedTags).length > 0 && <p className="tag-warning">Unknown / experimental tags: {variant.unsupportedTags.map(tagName).join(', ')}. {session?.config?.modifierPolicy === 'flag' ? 'Flag preserves these tags in the TTS input; audible behavior is unverified.' : 'Check the TTS input to see how the selected policy handled them.'}</p>}
-                {list(variant.modifierWarnings).length > 0 && <div className="tag-warning" role="status"><strong>Modifier warnings</strong><ul>{variant.modifierWarnings.map((warning, index) => <li key={index}>{typeof warning === 'string' ? warning : warning?.message || pretty(warning)}</li>)}</ul></div>}
+                {variantModifiers.length > 0 && <p className="detail-copy">Modifiers: {variantModifiers.map((item) => `${item.tag} (${item.state}; ${item.verifiedObservations.length ? `provider-verified observations: ${[...new Set(item.verifiedObservations.map((observation) => observation.effectObservation).filter(Boolean))].join('/')}` : item.observations.length ? 'audition observed; provider unverified' : 'effect unverified'})`).join(' · ')}</p>}
+                {list(variant.modifierWarnings).filter((warning) => !String(warning).startsWith('Unrecognized cues')).length > 0 && <div className="tag-warning" role="status"><strong>Modifier warnings</strong><ul>{variant.modifierWarnings.filter((warning) => !String(warning).startsWith('Unrecognized cues')).map((warning, index) => <li key={index}>{typeof warning === 'string' ? warning : warning?.message || pretty(warning)}</li>)}</ul></div>}
                 {list(variant.missingModifiers).length > 0 && !list(variant.modifierWarnings).some((warning) => String(warning).includes('Required:')) && <p className="tag-warning" role="status">Required modifier missing: {variant.missingModifiers.map(tagName).join(', ') || 'at least one selected tag must appear in this dialogue.'}</p>}
                 {variant.audioUrl && <audio className="clip-player" controls preload="none" src={variant.audioUrl}>Your browser does not support audio playback.</audio>}
-                {variant.requestInspector && <details className="request-inspector"><summary>Request inspector · this variant</summary><div className="inspector-grid"><div><h4>LLM request</h4><pre>{pretty(variant.requestInspector.llm?.request ?? null)}</pre><h4>LLM response</h4><pre>{pretty(variant.requestInspector.llm?.response ?? null)}</pre><h4>LLM response metadata</h4><pre>{pretty(variant.requestInspector.llm?.responseMetadata ?? null)}</pre></div><div><h4>TTS request</h4><pre>{pretty(variant.requestInspector.tts?.request ?? null)}</pre><h4>TTS response metadata</h4><pre>{pretty(variant.requestInspector.tts?.responseMetadata ?? null)}</pre><h4>Transformations</h4><pre>{pretty(variant.requestInspector.transformations ?? [])}</pre></div></div></details>}
+                {variant.requestInspector && <details className="request-inspector"><summary>Request inspector · this variant</summary><div className="inspector-grid"><div><h4>LLM request · source dialogue</h4><pre>{pretty(llmInspector?.request ?? null)}</pre><h4>LLM response</h4><pre>{pretty(llmInspector?.response ?? null)}</pre><h4>LLM response metadata · requested / actual / unverified</h4><pre>{pretty(llmInspector?.responseMetadata ?? null)}</pre></div><div><h4>TTS request</h4><pre>{pretty(variant.requestInspector.tts?.request ?? null)}</pre><h4>TTS response metadata</h4><pre>{pretty(variant.requestInspector.tts?.responseMetadata ?? null)}</pre><h4>Transformations</h4><pre>{pretty(variant.requestInspector.transformations ?? [])}</pre></div></div></details>}
                 {measurementWarnings(variant.metrics).length > 0 && <p className="tag-warning" role="status">Timing validation: {measurementWarnings(variant.metrics).join(' · ')} Event → playback for this announcement is excluded from session aggregates.</p>}
               </> : <p className="muted">No generated response yet. Run this event or step through the sequence.</p>}
-          <div className="retry-row"><span>Retry stage</span><button className="button button-small" onClick={() => retry('all')} disabled={!!busy || runState !== 'idle'}>Dialogue + audio</button><button className="button button-small" onClick={() => retry('llm')} disabled={!!busy || runState !== 'idle'}>Dialogue only</button><button className="button button-small" onClick={() => retry('tts')} disabled={!!busy || runState !== 'idle' || !variant?.dialogue}>Audio only</button><button className="button button-small" onClick={() => skip(selectedIndex)} disabled={!!busy || runState !== 'idle'}>Skip event</button></div></div><label className="field notes-field"><span>Listening notes · saved in this browser</span><textarea rows={3} placeholder="What changed? Which delivery worked?" value={notes[selectedIndex] || ''} onChange={(event) => saveNote(event.target.value)} /></label></> : <div className="empty-state"><strong>Nothing to inspect yet.</strong><p>Select an event after starting a session to compare dialogue, audio, timings, and variants.</p></div>}</section></div>
-        {comparison && <section className="session-dialogues" aria-label="Session comparison"><div className="content-heading"><h2>Dialogue comparison</h2><span>Same event position · independent snapshots</span></div><div className="comparison-columns"><div><h3>Current · {session?.config?.persona?.name || session?.id?.slice(0, 8)}</h3><p className="comparison-context">{session?.config?.contextMode || 'full'} context · {session?.config?.modifierUsage || session?.config?.persona?.modifierUsage || 'natural'} modifier use</p><blockquote>{variant?.dialogue || 'No dialogue for this event.'}</blockquote>{variant?.audioUrl && <audio controls preload="none" src={variant.audioUrl} aria-label="Current session clip" />}</div><div><h3>Compared · {comparison.config?.persona?.name || comparison.id?.slice(0, 8)}</h3><p className="comparison-context">{comparison.config?.contextMode || 'full'} context · {comparison.config?.modifierUsage || comparison.config?.persona?.modifierUsage || 'natural'} modifier use</p><blockquote>{latest(comparison.entries?.[selectedIndex])?.dialogue || 'No dialogue at this event position.'}</blockquote>{latest(comparison.entries?.[selectedIndex])?.audioUrl && <audio controls preload="none" src={latest(comparison.entries[selectedIndex]).audioUrl} aria-label="Compared session clip" />}</div></div></section>}
+          <div className="retry-row"><span>Retry stage</span><button className="button button-small" onClick={() => retry('all')} disabled={!!busy || runState !== 'idle'}>Dialogue + audio</button><button className="button button-small" onClick={() => retry('llm')} disabled={!!busy || runState !== 'idle'}>Dialogue only</button><button className="button button-small" onClick={() => retry('tts')} disabled={!!busy || runState !== 'idle' || !variant?.dialogue}>Audio from selected dialogue</button><button className="button button-small" onClick={adopt} disabled={!!busy || runState !== 'idle' || !variant?.dialogue || canonical(selected) === variant}>Adopt as canonical</button><button className="button button-small" onClick={() => skip(selectedIndex)} disabled={!!busy || runState !== 'idle'}>Skip event</button></div></div><label className="field notes-field"><span>Listening notes · saved in this browser</span><textarea rows={3} placeholder="What changed? Which delivery worked?" value={notes[selectedIndex] || ''} onChange={(event) => saveNote(event.target.value)} /></label></> : <div className="empty-state"><strong>Nothing to inspect yet.</strong><p>Select an event after starting a session to compare dialogue, audio, timings, and variants.</p></div>}</section></div>
+        {comparison && <section className="session-dialogues" aria-label="Session comparison">
+          <div className="content-heading"><h2>Dialogue comparison</h2><span>{aligned.length} / {entries.length} matching event snapshots</span></div>
+          {!comparedEvent && <p className="tag-warning">This event differs between the scenario snapshots. Dialogue is not aligned by position.</p>}
+          <div className="comparison-columns"><div><h3>Current · {session?.config?.persona?.name || session?.id?.slice(0, 8)}</h3>
+            <p className="comparison-context">{session?.config?.contextMode || 'full'} context · {session?.config?.promptStrategy || 'illustrative'} examples · {session?.config?.modifierUsage || session?.config?.persona?.modifierUsage || 'natural'} modifier use</p>
+            <blockquote>{variant?.dialogue || 'No dialogue for this event.'}</blockquote>{variant?.audioUrl && <audio controls preload="none" src={variant.audioUrl} aria-label="Current session clip" />}</div>
+            <div><h3>Compared · {comparison.config?.persona?.name || comparison.id?.slice(0, 8)}</h3>
+              <p className="comparison-context">{comparison.config?.contextMode || 'full'} context · {comparison.config?.promptStrategy || 'illustrative'} examples · {comparison.config?.modifierUsage || comparison.config?.persona?.modifierUsage || 'natural'} modifier use</p>
+              <blockquote>{comparedEvent?.dialogue || 'No matching dialogue at this event.'}</blockquote>
+              {comparedEvent?.audioUrl && <audio controls preload="none" src={comparedEvent.audioUrl} aria-label="Compared session clip" />}</div></div></section>}
       </main>
       <aside className="analysis-panel" aria-label="Analysis and audition">
         <div className="rail-heading"><h2>Analysis</h2><span>Review</span></div>
@@ -488,44 +603,54 @@ export default function App() {
             const id = event.target.value;
             setComparisonId(id); setComparison(null);
             if (id) request(`/api/sessions/${encodeURIComponent(id)}`).then(setComparison).catch((failure) => setError(`Could not load comparison: ${failure.message}`));
-          }}><option value="">No comparison</option>{list(bootstrap.sessions).filter((item) => item.id !== session.id && item.config?.scenarioId === session.config?.scenarioId).map((item) => <option key={item.id} value={item.id}>{item.createdAt ? new Date(item.createdAt).toLocaleString() : item.id} · {item.id.slice(0, 8)}</option>)}</select></label>}
+          }}><option value="">No comparison</option>{list(bootstrap.sessions).filter((item) => item.id !== session.id).map((item) => <option key={item.id} value={item.id}>{item.config?.personaName || item.id.slice(0, 8)} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : item.id}</option>)}</select></label>}
         </section>
         <section className="panel-section">
-          <div className="section-heading"><h3>Timing summary</h3><span className="subtle">{timingValues.length} measured</span></div>
+          <div className="section-heading"><h3>Timing and cost</h3><span className="subtle">{timingValues.length} validated playbacks</span></div>
           <div className="metric-list">
-            <div><span>Generated audio</span><strong>{audioCount} / {entries.length}</strong></div>
+            <div><span>Canonical audio</span><strong>{audioCount} / {entries.length}</strong></div>
             <div><span>Mean event → playback</span><strong>{ms(mean)}</strong></div>
-            <div><span>Median / p95 event → playback</span><strong>{ms(percentile(timingValues, .5))} / {ms(percentile(timingValues, .95))}</strong></div>
-            <div><span>Min / max event → playback</span><strong>{ms(timingValues[0])} / {ms(timingValues.at(-1))}</strong></div>
-            <div><span>Median / p95 generation</span><strong>{ms(percentile(generationValues, .5))} / {ms(percentile(generationValues, .95))}</strong></div>
-            <div><span>Total audio duration</span><strong>{totalAudioDuration ? `${(totalAudioDuration / 1000).toFixed(1)} s` : '—'}</strong></div>
-            <div><span>Selected event · LLM</span><strong>{ms(metric(variant?.metrics, 'llmMs', 'llmDurationMs', 'inferenceMs'))}</strong></div>
-            <div><span>LLM first token</span><strong>{metric(variant?.metrics, 'llmFirstTokenMs') == null ? 'Unavailable · nonstreaming' : ms(metric(variant?.metrics, 'llmFirstTokenMs'))}</strong></div>
-            <div><span>LLM response byte</span><strong>{ms(metric(variant?.metrics, 'llmFirstResponseByteMs'))}</strong></div>
-            <div><span>Selected event · TTS</span><strong>{ms(metric(variant?.metrics, 'ttsMs', 'ttsDurationMs', 'speechMs'))}</strong></div>
-            <div><span>Selected media duration</span><strong>{metric(variant?.metrics?.clientTiming, 'audioMediaDurationMs') != null ? `${(variant.metrics.clientTiming.audioMediaDurationMs / 1000).toFixed(1)} s` : '—'}</strong></div>
-            <div><span>TTS real-time factor</span><strong>{metric(variant?.metrics, 'ttsMs') != null && metric(variant?.metrics?.clientTiming, 'audioMediaDurationMs') > 0 ? `${(variant.metrics.ttsMs / variant.metrics.clientTiming.audioMediaDurationMs).toFixed(2)}×` : '—'}</strong></div>
-            <div><span>First audio byte</span><strong>{ms(metric(variant?.metrics, 'ttsFirstByteMs', 'firstByteMs'))}</strong></div>
-            <div><span>Event to playback · client</span><strong>{ms(validPlayback(variant))}</strong></div>
-            <div><span>Dispatch → request · client</span><strong>{ms(metric(variant?.metrics?.clientTiming, 'eventToRequestMs'))}</strong></div>
-            <div><span>Dispatch → response · client</span><strong>{ms(metric(variant?.metrics?.clientTiming, 'responseReceivedMs'))}</strong></div>
-            <div><span>Audio loading / buffering</span><strong>{ms(metric(variant?.metrics?.clientTiming, 'audioLoadMs'))}</strong></div>
-            <div><span>Playback wall duration</span><strong>{ms(metric(variant?.metrics?.clientTiming, 'playbackWallMs'))}</strong></div>
-            {activeSummary.tokenObservations > 0 && <><div><span>Prompt tokens</span><strong>{activeSummary.promptTokens.toLocaleString()}</strong></div><div><span>Completion tokens</span><strong>{activeSummary.completionTokens.toLocaleString()}</strong></div><div><span>Total tokens</span><strong>{tokens.toLocaleString()}</strong></div></>}
-            {costs.length > 0 && <div><span>Reported LLM cost</span><strong>${costs.reduce((a, b) => a + b, 0).toFixed(4)}</strong></div>}
-            {comparison && <><div className="compare-divider">Compared session</div><div><span>Generated audio</span><strong>{list(comparison.entries).filter((item) => latest(item)?.audioUrl).length} / {list(comparison.entries).length}</strong></div><div><span>Median / p95 · client</span><strong>{ms(percentile(comparisonValues, .5))} / {ms(percentile(comparisonValues, .95))}</strong></div></>}
+            <div><span>Selected operation · backend total</span><strong>{ms(metric(variant?.metrics, 'backendTotalMs'))}</strong></div>
+            <div><span>Selected event · audio byte / audible playback</span><strong>{ms(metric(variant?.metrics, 'ttsFirstByteMs'))} / {ms(validPlayback(variant))}</strong></div>
+            <div><span>Operator pauses · selected event</span><strong>{ms(metric(variant?.metrics?.clientTiming, 'operatorPauseMs'))}</strong></div>
+            <div><span>Audio duration · total / average</span><strong>{(totalAudioDuration / 1000).toFixed(1)} s / {activeMetrics.audioAverage == null ? '—' : `${(activeMetrics.audioAverage / 1000).toFixed(1)} s`}</strong></div>
+            <div><span>Words / canonical announcement</span><strong>{activeMetrics.words == null ? '—' : activeMetrics.words.toFixed(1)}</strong></div>
+            <div><span>Input / output tokens (all experiments)</span><strong>{activeSummary.tokenObservations ? `${activeMetrics.inputTokens.toLocaleString()} / ${activeMetrics.outputTokens.toLocaleString()}` : 'unreported'}</strong></div>
+            <div><span>Reasoning / cached tokens</span><strong>{activeMetrics.totalLlm.some((item) => metric(item.metrics, 'reasoningTokens', 'cachedTokens') != null) ? `${activeMetrics.reasoningTokens.toLocaleString()} / ${activeMetrics.cachedTokens.toLocaleString()}` : 'unreported'}</strong></div>
+            <div><span>LLM reported cost · selected / all</span><strong>{activeMetrics.selectedLlmCost == null ? '—' : `$${activeMetrics.selectedLlmCost.toFixed(4)}`} / {activeMetrics.totalLlmCost == null ? '—' : `$${activeMetrics.totalLlmCost.toFixed(4)}`}</strong></div>
+            <div><span>TTS reported cost · selected / all</span><strong>{activeMetrics.selectedTtsCost == null ? 'unreported' : `$${activeMetrics.selectedTtsCost.toFixed(4)}`} / {activeMetrics.totalTtsCost == null ? 'unreported' : `$${activeMetrics.totalTtsCost.toFixed(4)}`}</strong></div>
+            <div><span>Requested model / routing</span><strong>{session?.config?.persona?.model || '—'}{session?.config?.persona?.modelVariant ? `:${session.config.persona.modelVariant}` : session?.config?.persona?.fastMode ? ':nitro' : ''} · {session?.config?.persona?.providerSort || 'default sort'}</strong></div>
+            <div><span>Requested tier / reasoning</span><strong>{session?.config?.persona?.serviceTier || 'default'} / {session?.config?.persona?.reasoningEffort || 'default'}</strong></div>
+            <div><span>Actual LLM model / providers</span><strong>{[...new Set(activeMetrics.actual.map((actual, index) => `${actual.model || 'unverified'} · ${actual.provider || activeMetrics.selected[index].provider || 'unverified'}`))].join(', ') || '—'}</strong></div>
+            <div><span>Actual tier / reasoning</span><strong>{[...new Set(activeMetrics.actual.map((actual) => `${actual.serviceTier || 'tier unverified'} · ${actual.reasoningEffort || 'reasoning unverified'}`))].join(', ') || '—'}</strong></div>
+            {comparison && <><div className="compare-divider">Compared session · {aligned.length} matching event snapshots</div>
+              <div><span>Current validated playback · matched</span><strong>{ms(percentile(sorted(aligned.map(([entry]) => validPlayback(canonical(entry))), .5)))} median</strong></div>
+              <div><span>Validated playback · matched</span><strong>{ms(percentile(comparisonValues, .5))} median / {ms(percentile(comparisonValues, .95))} p95</strong></div>
+              <div><span>LLM cost · selected / all</span><strong>{otherMetrics.selectedLlmCost == null ? '—' : `$${otherMetrics.selectedLlmCost.toFixed(4)}`} / {otherMetrics.totalLlmCost == null ? '—' : `$${otherMetrics.totalLlmCost.toFixed(4)}`}</strong></div>
+              <div><span>Requested model / tier / reasoning</span><strong>{comparison.config?.persona?.model || '—'} · {comparison.config?.persona?.serviceTier || 'default'} / {comparison.config?.persona?.reasoningEffort || 'default'}</strong></div>
+              <div><span>Actual model / provider / tier / reasoning</span><strong>{[...new Set(otherMetrics.actual.map((actual, index) => `${actual.model || 'unverified'} · ${actual.provider || otherMetrics.selected[index].provider || 'unverified'} · ${actual.serviceTier || 'tier unverified'} · ${actual.reasoningEffort || 'reasoning unverified'}`))].join(', ') || '—'}</strong></div>
+            </>}
           </div>
-          <p className="metric-note">Only browser monotonic measurements count toward event → playback. First bytes reflect network delivery; replay is not measured as live latency. Distributions count available observations only.</p>
+          <p className="metric-note">Browser monotonic timing validates event → audible playback; operator pauses are recorded separately. First network bytes are not audible playback. Session serialization / transport figures are estimates for this browser run, not persisted in the export. Provider costs and settings remain unverified when OpenRouter omits them.</p>
           {variant?.metrics && <details><summary>All recorded metrics</summary><pre>{pretty(variant.metrics)}</pre></details>}
-          <div className="metric-distributions"><h4>Latency distributions · median / p95</h4>{['llmMs', 'ttsMs', 'llmFirstResponseByteMs', 'ttsFirstByteMs'].map((key) => <MetricDistribution key={key} label={key} values={distribution(entries, key)} />)}<MetricDistribution label="Client event → playback" values={timingValues} />{comparison && <><h4>Compared session</h4>{['llmMs', 'ttsMs'].map((key) => <MetricDistribution key={key} label={key} values={distribution(comparison.entries, key)} />)}<MetricDistribution label="Client event → playback" values={comparisonValues} /></>}</div>
-          <div className="metric-distributions"><h4>Browser measurements · median / p95</h4>{['responseReceivedMs', 'audioLoadMs', 'playbackWallMs'].map((key) => <MetricDistribution key={key} label={key} values={summaries.map((item) => metric(item.metrics?.clientTiming, key)).filter((value) => value != null).sort((a, b) => a - b)} />)}</div>
+          <div className="metric-distributions"><h4>Canonical latency · median / p95</h4>
+            <MetricDistribution label="LLM" values={activeMetrics.llm} /><MetricDistribution label="TTS" values={activeMetrics.tts} />
+            <MetricDistribution label="First audio byte" values={activeMetrics.firstAudio} /><MetricDistribution label="Combined inference" values={generationValues} />
+            <MetricDistribution label="Validated event → playback" values={timingValues} />
+            <MetricDistribution label="Backend orchestration" values={activeMetrics.overhead} />
+            <MetricDistribution label="Serialization" values={activeMetrics.serialization} /><MetricDistribution label="Transport estimate" values={activeMetrics.transport} />
+          </div>
+          <div className="metric-list">
+            <div><span>LLM min / max</span><strong>{ms(activeMetrics.llm[0])} / {ms(activeMetrics.llm.at(-1))}</strong></div>
+            <div><span>TTS min / max</span><strong>{ms(activeMetrics.tts[0])} / {ms(activeMetrics.tts.at(-1))}</strong></div>
+            <div><span>Playback min / max</span><strong>{ms(timingValues[0])} / {ms(timingValues.at(-1))}</strong></div>
+          </div>
           <div className="coverage-report">
-            <h4>Modifier coverage · latest variants</h4>
-            <p>{activeSummary.taggedCount} / {activeSummary.generated.length} generated events tagged ({activeSummary.generated.length ? `${(100 * activeSummary.taggedCount / activeSummary.generated.length).toFixed(1)}%` : '—'}) · {activeSummary.counts.size} unique tags · {activeSummary.unsupportedCount} unsupported occurrences</p>
-            <p>{activeSummary.requested.filter((tag) => activeSummary.counts.has(tag)).length} / {activeSummary.requested.length} selected tags observed. Frequency: {[...activeSummary.counts].map(([tag, count]) => `${tag} ×${count}`).join(', ') || 'No tags yet.'}</p>
-            {activeSummary.requested.length > 0 && <div className="coverage-tags">{activeSummary.requested.map((tag) => <span key={tag}><code>{tag}</code> {activeSummary.counts.get(tag) || 0}</span>)}</div>}
-            <p>Average words per announcement: {activeSummary.averageWords == null ? '—' : activeSummary.averageWords.toFixed(1)} · Average media duration: {activeSummary.averageMediaMs == null ? '—' : `${(activeSummary.averageMediaMs / 1000).toFixed(1)} s`} (n={activeSummary.mediaCount}) · Valid client playback timings: {timingValues.length} / {activeSummary.variants.length}</p>
-            {comparison && <p>Compared: {otherSummary.taggedCount} / {otherSummary.generated.length} tagged ({otherSummary.generated.length ? `${(100 * otherSummary.taggedCount / otherSummary.generated.length).toFixed(1)}%` : '—'}) · {otherSummary.counts.size} unique tags · {otherSummary.unsupportedCount} unsupported · {otherSummary.promptTokens.toLocaleString()} prompt + {otherSummary.completionTokens.toLocaleString()} completion tokens · {otherSummary.cost == null ? 'cost unavailable' : `$${otherSummary.cost.toFixed(4)}`}</p>}
+            <h4>Modifier coverage · canonical performances</h4>
+            <p>{activeSummary.taggedCount} / {activeSummary.generated.length} tagged · {activeSummary.counts.size} unique tags · {activeSummary.missingCount} required missing · {activeSummary.unknownCount} unknown · {activeSummary.unauthorizedCount} documented but not selected · {activeSummary.verifiedCount} observed audible · {activeSummary.ineffectiveCount} observed no effect / literal</p>
+            <p>{activeSummary.requested.filter((tag) => activeSummary.counts.has(normalizeTag(tag))).length} / {activeSummary.requested.length} selected tags used. Frequency: {[...activeSummary.counts].map(([tag, count]) => `${tag} ×${count}`).join(', ') || 'No tags yet.'}</p>
+            {activeSummary.requested.length > 0 && <div className="coverage-tags">{activeSummary.requested.map((tag) => <span key={tag}><code>{tag}</code> {activeSummary.counts.get(normalizeTag(tag)) || 0}</span>)}</div>}
+            {comparison && <p>Compared: {otherSummary.taggedCount} / {otherSummary.generated.length} tagged · {otherSummary.missingCount} missing · {otherSummary.unknownCount} unknown · {otherSummary.unauthorizedCount} not selected · {otherMetrics.words == null ? '—' : otherMetrics.words.toFixed(1)} words / announcement · {otherMetrics.audioAverage == null ? '—' : `${(otherMetrics.audioAverage / 1000).toFixed(1)} s`} mean audio</p>}
           </div>
         </section>
         <section className="panel-section audition-section">

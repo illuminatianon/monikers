@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { dataPath, getKey, listJson, newId, readJson, safeId, saveJson, saveKey } from './storage.js';
+import { dataPath, getKey, listJson, listSessionSummaries, newId, readJson, safeId, saveJson, saveKey } from './storage.js';
 import { clientTiming, generateEntry, measurementFlagsFor, policy, stripTags, synthesize,
   unsupported, usage, validateModifiers, validatePersona } from '@monikers/announcer';
 
@@ -15,6 +15,40 @@ function object(value) { return value !== null && typeof value === 'object' && !
 function text(value, label, max = 50000) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) fail(`${label} must be a nonempty string (max ${max} characters)`);
   return value;
+}
+function sessionSummary(session) {
+  return { id: session.id, createdAt: session.createdAt,
+    config: { personaId: session.config.personaId, scenarioId: session.config.scenarioId,
+      personaName: session.config.personaName ?? session.config.persona?.name,
+      scenarioName: session.config.scenarioName ?? session.config.scenario?.name },
+    eventCount: session.entries.length };
+}
+function variantFor(entry, input) {
+  const variants = entry?.variants;
+  if (!variants) fail('Variant not found', 404);
+  if (input.variantId !== undefined) {
+    if (typeof input.variantId !== 'string' || !input.variantId) fail('Invalid variantId');
+    const variant = variants.find((candidate, index) => (candidate.id ?? `legacy-${index}`) === input.variantId);
+    if (!variant) fail('Variant not found', 404);
+    return variant;
+  }
+  if (input.variantIndex !== undefined && (!Number.isSafeInteger(input.variantIndex) || input.variantIndex < 0))
+    fail('Invalid variantIndex');
+  const variant = input.variantIndex === undefined ? variants.at(-1) : variants[input.variantIndex];
+  if (!variant) fail('Variant not found', 404);
+  return variant;
+}
+function variantIdFor(entry, variant) {
+  const index = entry.variants.indexOf(variant);
+  return variant.id ?? `legacy-${index}`;
+}
+function entryResult(session, index, timings = {}) {
+  return { sessionId: session.id, index, entry: session.entries[index], ...timings };
+}
+function eventIndex(part) {
+  const index = Number(part);
+  if (!Number.isSafeInteger(index) || index < 0 || String(index) !== part) fail('Invalid event index');
+  return index;
 }
 async function modifierCatalog() { return validateModifiers(await readJson(modifiersPath)).modifiers; }
 function validateScenario(value, id) {
@@ -59,17 +93,14 @@ async function saveSpeech({ bytes, sessionId, index }) {
   await writeFile(dataPath('sessions', audioId, '.mp3'), bytes, { flag: 'wx' });
   return `/audio/${audioId}.mp3`;
 }
-const generationRuntime = {
-  getKey, modifierCatalog, saveSpeech,
-  saveSession: session => saveJson(dataPath('sessions', session.id), session),
-};
+const generationRuntime = { getKey, modifierCatalog, saveSpeech };
 
 async function route(req, res, signal) {
   const path = new URL(req.url, 'http://localhost').pathname;
   const parts = path.split('/').filter(Boolean);
   const method = req.method;
   if (method === 'GET' && path === '/api/bootstrap') {
-    const [personas, scenarios, sessions, key, modifiers] = await Promise.all([listJson('personas'), listJson('scenarios'), listJson('sessions'), getKey(), modifierCatalog()]);
+    const [personas, scenarios, sessions, key, modifiers] = await Promise.all([listJson('personas'), listJson('scenarios'), listSessionSummaries(sessionSummary), getKey(), modifierCatalog()]);
     return json(res, 200, { personas, scenarios, sessions, modifiers, hasKey: Boolean(key) });
   }
   if (method === 'PUT' && path === '/api/modifiers') {
@@ -82,6 +113,13 @@ async function route(req, res, signal) {
     text(key, 'API key', 1000);
     await saveKey(key.trim());
     return json(res, 200, { hasKey: true });
+  }
+  if (method === 'POST' && path === '/api/personas') {
+    const value = await bodyJson(req);
+    const id = newId();
+    const persona = validatePersona({ ...value, id }, id);
+    await saveJson(dataPath('personas', id), persona);
+    return json(res, 201, persona);
   }
   if (parts[0] === 'api' && parts[1] === 'personas' && parts.length === 3 && method === 'PUT') {
     const id = safeId(parts[2]);
@@ -111,12 +149,14 @@ async function route(req, res, signal) {
     if (!Number.isInteger(historyCount) || historyCount < 0 || historyCount > 100) fail('historyCount must be an integer from 0 to 100');
     const contextMode = input.contextMode ?? 'full';
     if (!['full', 'recent', 'none'].includes(contextMode)) fail('contextMode must be full, recent, or none');
+    const promptStrategy = input.promptStrategy ?? persona.promptStrategy ?? 'illustrative';
+    if (!['illustrative', 'pairs', 'none'].includes(promptStrategy)) fail('promptStrategy must be illustrative, pairs, or none');
     const session = { id: newId(), createdAt: new Date().toISOString(), config: { personaId: persona.id, scenarioId: scenario.id,
-      persona: structuredClone(persona), scenario: structuredClone(scenario), modifierCatalog: await modifierCatalog(),
-      contextMode, historyCount, modifierUsage: usage(input.modifierUsage || persona.modifierUsage || 'natural'),
+      personaName: persona.name, scenarioName: scenario.name, persona: structuredClone(persona), scenario: structuredClone(scenario), modifierCatalog: await modifierCatalog(),
+      contextMode, historyCount, promptStrategy, modifierUsage: usage(input.modifierUsage || persona.modifierUsage || 'natural'),
       modifierPolicy: policy(input.modifierPolicy || 'flag') },
       entries: scenario.events.map(event => ({ event: structuredClone(event), variants: [], status: 'pending' })) };
-    await saveJson(dataPath('sessions', session.id), session);
+    await saveJson(dataPath('sessions', session.id), session, { compact: true });
     return json(res, 201, session);
   }
   if (parts[0] === 'api' && parts[1] === 'sessions' && parts.length >= 3) {
@@ -127,49 +167,62 @@ async function route(req, res, signal) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="session-${id}.json"`, 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify(session, null, 2));
     }
-    if (parts.length === 6 && parts[3] === 'events' && method === 'POST' && ['generate', 'skip'].includes(parts[5])) {
-      const index = Number(parts[4]);
-      if (!Number.isSafeInteger(index) || index < 0 || String(index) !== parts[4]) fail('Invalid event index');
-      const options = parts[5] === 'generate' ? await bodyJson(req) : {};
-      const session = await locked(id, async () => {
+    if (parts.length === 6 && parts[3] === 'events' && method === 'POST' && ['generate', 'skip', 'adopt'].includes(parts[5])) {
+      const index = eventIndex(parts[4]);
+      const action = parts[5];
+      const options = action === 'skip' ? {} : await bodyJson(req);
+      const result = await locked(id, async () => {
         const current = await load('sessions', id);
-        if (!current.entries[index]) fail('Event index not found', 404);
-        if (parts[5] === 'generate') return generateEntry(current, index, options, signal, generationRuntime);
-        current.entries[index].status = 'skipped';
-        await saveJson(dataPath('sessions', id), current);
-        return current;
+        const entry = current.entries[index];
+        if (!entry) fail('Event index not found', 404);
+        if (action === 'generate') {
+          let timings;
+          await generateEntry(current, index, options, signal, {
+            ...generationRuntime, saveSession: async session => {
+              timings = await saveJson(dataPath('sessions', session.id), session, { compact: true });
+            },
+          });
+          return entryResult(current, index, timings);
+        }
+        if (action === 'adopt') {
+          if (options.variantId === undefined) fail('variantId is required');
+          const variant = variantFor(entry, options);
+          if (!variant.dialogue) fail('Only dialogue variants can be adopted');
+          entry.canonicalVariantId = variantIdFor(entry, variant);
+          entry.status = variant.audioUrl ? 'complete' : 'dialogue';
+        } else entry.status = 'skipped';
+        const timings = await saveJson(dataPath('sessions', id), current, { compact: true });
+        return entryResult(current, index, timings);
       });
-      return json(res, 200, session);
+      return json(res, 200, result);
     }
     if (parts.length === 6 && parts[3] === 'events' && parts[5] === 'timing' && method === 'POST') {
-      const index = Number(parts[4]);
-      if (!Number.isSafeInteger(index) || index < 0 || String(index) !== parts[4]) fail('Invalid event index');
+      const index = eventIndex(parts[4]);
       const input = await bodyJson(req);
       const timing = clientTiming(input.clientTiming);
-      const session = await locked(id, async () => {
+      const result = await locked(id, async () => {
         const current = await load('sessions', id);
-        const variants = current.entries[index]?.variants;
-        const variant = input.variantIndex === undefined ? variants?.at(-1) : variants?.[input.variantIndex];
-        if (!variant) fail('Variant not found', 404);
+        const entry = current.entries[index];
+        const variant = variantFor(entry, input);
         if (!Array.isArray(variant.metrics?.measurementFlags)) fail('Legacy variant timing is read-only', 409);
         const mergedTiming = { ...variant.metrics.clientTiming, ...timing };
         const measurementFlags = measurementFlagsFor(mergedTiming, variant.metrics);
         const { eventToPlaybackMs: previousLatency, ...metrics } = variant.metrics;
         variant.metrics = { ...metrics, clientTiming: mergedTiming, measurementFlags,
           ...(measurementFlags.length || previousLatency === undefined ? {} : { eventToPlaybackMs: previousLatency }) };
-        await saveJson(dataPath('sessions', id), current);
-        return current;
+        await saveJson(dataPath('sessions', id), current, { compact: true });
+        return { sessionId: id, index, variantId: variantIdFor(entry, variant), metrics: variant.metrics };
       });
-      return json(res, 200, session);
+      return json(res, 200, result);
     }
     if (parts.length === 4 && parts[3] === 'playback' && method === 'POST') {
       const input = await bodyJson(req);
-      const session = await locked(id, async () => {
+      const result = await locked(id, async () => {
         const current = await load('sessions', id);
         if (!Number.isSafeInteger(input.index) || !current.entries[input.index]) fail('Invalid playback event index');
-        const variants = current.entries[input.index].variants;
-        const variant = input.variantIndex === undefined ? variants.at(-1) : variants[input.variantIndex];
-        if (!variant?.audioUrl) fail('Playback requires a generated audio variant');
+        const entry = current.entries[input.index];
+        const variant = variantFor(entry, input);
+        if (!variant.audioUrl) fail('Playback requires a generated audio variant');
         if (![input.startedAt, input.endedAt].every(value => typeof value === 'string' && Number.isFinite(Date.parse(value)))) fail('Playback timestamps must be ISO date strings');
         const started = Date.parse(input.startedAt), ended = Date.parse(input.endedAt);
         if (ended < started || !Number.isFinite(input.duration) || input.duration < 0) fail('Invalid playback duration');
@@ -180,7 +233,7 @@ async function route(req, res, signal) {
         const playback = { kind, startedAt: input.startedAt, endedAt: input.endedAt, duration: input.duration,
           ...(timing ? { clientTiming: timing } : {}) };
         variant.playbacks = [...(variant.playbacks || []), playback];
-        if (kind === 'live' && Array.isArray(variant.metrics.measurementFlags)) {
+        if (kind === 'live' && Array.isArray(variant.metrics?.measurementFlags)) {
           const mergedTiming = { ...variant.metrics.clientTiming, ...timing };
           const measurementFlags = measurementFlagsFor(mergedTiming, variant.metrics);
           const { eventToPlaybackMs: previousLatency, ...metrics } = variant.metrics;
@@ -190,10 +243,10 @@ async function route(req, res, signal) {
               ? { eventToPlaybackMs: timing.eventToPlaybackMs }
               : previousLatency === undefined ? {} : { eventToPlaybackMs: previousLatency }) };
         }
-        await saveJson(dataPath('sessions', id), current);
-        return current;
+        await saveJson(dataPath('sessions', id), current, { compact: true });
+        return { sessionId: id, index: input.index, variantId: variantIdFor(entry, variant), metrics: variant.metrics, playback };
       });
-      return json(res, 200, session);
+      return json(res, 200, result);
     }
   }
   if (method === 'GET' && path === '/api/auditions') {
@@ -253,6 +306,7 @@ async function route(req, res, signal) {
       audition.status = 'complete';
       audition.metrics = generated.metrics;
       audition.requestInspector.tts = generated.inspector;
+      audition.provider = generated.inspector.responseMetadata.actual.provider;
     } catch (error) {
       if (error.name === 'AbortError' || !error.inspector) throw error;
       audition.error = { stage: 'tts', message: error.message };

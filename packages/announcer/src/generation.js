@@ -1,5 +1,5 @@
 import { generateDialogue, synthesize } from './providers.js';
-import { clientTiming, historyFor, measurementFlagsFor, missingModifiers, policy, stripTags, unsupported, usage } from './index.js';
+import { canonicalVariant, classifyModifiers, clientTiming, historyFor, historySignature, measurementFlagsFor, missingModifiers, policy, stripTags, unsupported, usage, variantFor, variantIdFor } from './index.js';
 
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 
@@ -27,31 +27,49 @@ export async function generateEntry(session, index, options, signal, { getKey, m
     variant.metrics = { ...variant.metrics, ...generated.metrics };
     variant.requestInspector = { ...(variant.requestInspector || {}), tts: generated.inspector,
       transformations: variant.requestInspector?.transformations || [] };
+    variant.modifierOccurrences = classifyModifiers(variant.dialogue, { catalog,
+      selected: persona.modifiers || [], observations: options.modifierObservations || session.config.modifierObservations || [],
+      model: persona.ttsModel, provider: generated.inspector.responseMetadata.provider, voice: persona.voice })
+      .map(({ tag, index, state }) => ({ tag, index, state }));
   }
   if (stage === 'tts') {
-    const source = [...entry.variants].reverse().find(v => v.dialogue);
-    if (!source) fail('Generate dialogue before retrying TTS');
-    const sourceUnsupported = unsupported(source.dialogue, catalog);
+    const source = options.variantId !== undefined ? variantFor(entry, options.variantId) :
+      options.variantIndex !== undefined ? entry.variants[options.variantIndex] :
+      [...entry.variants].reverse().find(v => v.dialogue);
+    if (!source?.dialogue) fail(options.variantId !== undefined || options.variantIndex !== undefined
+      ? 'Dialogue variant not found' : 'Generate dialogue before retrying TTS', 404);
+    const sourceUnsupported = unsupported(source.dialogue, catalog, persona.modifiers || []);
     if (modifierPolicy === 'regenerate' && sourceUnsupported.length) fail('Retry LLM to regenerate unsupported cues before TTS');
+    if (!entry.canonicalVariantId) {
+      const canonical = canonicalVariant(entry);
+      if (canonical) entry.canonicalVariantId = variantIdFor(canonical, entry.variants.indexOf(canonical));
+    }
     const ttsInput = modifierPolicy === 'strip' ? stripTags(source.dialogue, sourceUnsupported) : source.dialogue;
     const transformations = modifierPolicy === 'strip' && sourceUnsupported.length
       ? [{ type: 'strip-unsupported-tags', tags: sourceUnsupported,
         before: source.dialogue.replaceAll(key, '[REDACTED]'), after: ttsInput.replaceAll(key, '[REDACTED]') }] : [];
-    const { llmStartedAt, llmFirstTokenMs, llmFirstResponseByteMs, llmMs, promptTokens,
-      completionTokens, cost, generationId } = source.metrics || {};
-    const variant = { ...source, metrics: { llmStartedAt, llmFirstTokenMs, llmFirstResponseByteMs, llmMs,
-      promptTokens, completionTokens, cost, generationId, eventTriggeredAt, measurementFlags: [],
-      ...(initialTiming ? { clientTiming: initialTiming } : {}) },
+    const variant = { ...source, id: crypto.randomUUID(), sourceVariantId: variantIdFor(source, entry.variants.indexOf(source)),
+      metrics: { eventTriggeredAt, measurementFlags: [],
+        ...(initialTiming ? { clientTiming: initialTiming } : {}) },
       audioUrl: null, playbacks: [], error: null, createdAt: eventTriggeredAt, clientDispatchAt: options.clientDispatchAt || null,
-      requestInspector: { ...(source.requestInspector?.llm ? { llm: source.requestInspector.llm } : {}), transformations }, modifierCatalog: catalog,
+      requestInspector: { transformations },
       unsupportedTags: sourceUnsupported, ttsInput,
+      modifierOccurrences: classifyModifiers(source.dialogue, { catalog, selected: persona.modifiers || [],
+        observations: options.modifierObservations || session.config.modifierObservations || [],
+        model: persona.ttsModel, provider: source.requestInspector?.tts?.responseMetadata?.provider, voice: persona.voice })
+        .map(({ tag, index, state }) => ({ tag, index, state })),
       modifierWarnings: sourceUnsupported.length ? [`Unrecognized cues passed through: ${sourceUnsupported.join(', ')}`] : [] };
+    delete variant.modifierCatalog;
     entry.variants.push(variant);
     if (!ttsInput) {
       variant.error = { stage: 'modifiers', message: 'No spoken dialogue after removing unrecognized cues' };
       entry.status = 'error';
     } else {
-      try { await speechToFile(variant); entry.status = 'complete'; }
+      try {
+        await speechToFile(variant);
+        if (canonicalVariant(entry) === source && !source.audioUrl) entry.canonicalVariantId = variant.id;
+        entry.status = 'complete';
+      }
       catch (error) {
         if (error.inspector) variant.requestInspector = { ...variant.requestInspector, tts: error.inspector };
         variant.error = { stage: error.name === 'AbortError' ? 'canceled' : 'tts', message: error.message };
@@ -59,11 +77,16 @@ export async function generateEntry(session, index, options, signal, { getKey, m
       }
     }
   } else {
+    const signature = historySignature(session, index);
+    if (!entry.canonicalVariantId) {
+      const canonical = canonicalVariant(entry);
+      if (canonical) entry.canonicalVariantId = variantIdFor(canonical, entry.variants.indexOf(canonical));
+    }
     let avoidTags = [];
     for (let attempt = 0; attempt < (modifierPolicy === 'regenerate' ? 3 : 1); attempt++) {
-      const variant = { dialogue: '', ttsInput: '', unsupportedTags: [], missingModifiers: [], modifierWarnings: [],
+      const variant = { id: crypto.randomUUID(), historySignature: signature, dialogue: '', ttsInput: '', unsupportedTags: [], missingModifiers: [], modifierWarnings: [],
         audioUrl: null, metrics: { eventTriggeredAt, measurementFlags: [], ...(initialTiming ? { clientTiming: initialTiming } : {}) }, error: null,
-        model: persona.model, provider: null, voice: persona.voice, modifierCatalog: catalog,
+        model: persona.model, provider: null, voice: persona.voice,
         clientDispatchAt: options.clientDispatchAt || null, createdAt: new Date().toISOString() };
       entry.variants.push(variant);
       try {
@@ -71,14 +94,20 @@ export async function generateEntry(session, index, options, signal, { getKey, m
           (persona.modifiers || []).some(selected => selected.toLowerCase() === item.tag.toLowerCase()));
         const documented = new Set(selectedModifiers.map(item => item.tag.toLowerCase()));
         const experimentalModifiers = (persona.modifiers || []).filter(tag => !documented.has(tag.toLowerCase()));
-        const generated = await generateDialogue({ key, persona, event: entry.event, scenario: session.config.scenario,
+        const generated = await generateDialogue({ key, persona: session.config.promptStrategy
+          ? { ...persona, promptStrategy: session.config.promptStrategy } : persona,
+          event: entry.event, scenario: session.config.scenario,
           history: historyFor(session, index), signal, avoidTags, selectedModifiers, experimentalModifiers, modifierUsage });
         variant.dialogue = generated.dialogue;
         variant.model = generated.model;
         variant.provider = generated.provider;
         variant.requestInspector = { llm: generated.inspector, transformations: [] };
         variant.metrics = { ...variant.metrics, ...generated.metrics };
-        variant.unsupportedTags = unsupported(variant.dialogue, catalog);
+        variant.unsupportedTags = unsupported(variant.dialogue, catalog, persona.modifiers || []);
+        variant.modifierOccurrences = classifyModifiers(variant.dialogue, { catalog, selected: persona.modifiers || [],
+          observations: options.modifierObservations || session.config.modifierObservations || [],
+          model: persona.ttsModel, provider: variant.requestInspector?.tts?.responseMetadata?.provider, voice: persona.voice })
+          .map(({ tag, index, state }) => ({ tag, index, state }));
         if (variant.unsupportedTags.length && modifierPolicy === 'regenerate') {
           variant.error = { stage: 'modifiers', message: `Unrecognized cues: ${variant.unsupportedTags.join(', ')}` };
           avoidTags = [...new Set([...avoidTags, ...variant.unsupportedTags])];
@@ -87,10 +116,11 @@ export async function generateEntry(session, index, options, signal, { getKey, m
         }
         if (variant.unsupportedTags.length && modifierPolicy === 'flag')
           variant.modifierWarnings.push(`Unrecognized cues passed through: ${variant.unsupportedTags.join(', ')}`);
-        variant.missingModifiers = missingModifiers(variant.dialogue, selectedModifiers, modifierUsage);
+        variant.missingModifiers = missingModifiers(variant.dialogue, persona.modifiers || [], modifierUsage);
         if (variant.missingModifiers.length)
           variant.modifierWarnings.push('Required: at least one selected modifier was not used');
         variant.ttsInput = modifierPolicy === 'strip' ? stripTags(variant.dialogue, variant.unsupportedTags) : variant.dialogue;
+        if (!entry.canonicalVariantId && variant.ttsInput) entry.canonicalVariantId = variant.id;
         if (modifierPolicy === 'strip' && variant.unsupportedTags.length) variant.requestInspector.transformations.push({
           type: 'strip-unsupported-tags', tags: variant.unsupportedTags,
           before: variant.dialogue.replaceAll(key, '[REDACTED]'), after: variant.ttsInput.replaceAll(key, '[REDACTED]') });

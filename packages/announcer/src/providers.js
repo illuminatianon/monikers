@@ -32,8 +32,11 @@ async function streamResponse(response, started) {
 
 function headers(key) { return { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }; }
 function redact(value, key) {
-  if (Array.isArray(value)) return value.map(item => redact(item, key));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, redact(item, key)]));
+  if (Array.isArray(value)) return value.filter(item =>
+    !(item && typeof item === 'object' && /encrypted|opaque/i.test(item.type || ''))).map(item => redact(item, key));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value)
+    .filter(([name]) => !['encrypted_content', 'encrypted_reasoning', 'reasoning_opaque', 'signature'].includes(name))
+    .map(([name, item]) => [name, redact(item, key)]));
   return typeof value === 'string' && key ? value.replaceAll(key, '[REDACTED]') : value;
 }
 
@@ -52,22 +55,37 @@ export async function generateDialogue({ key, persona, event, scenario, history,
     required: 'During this experimental session, include at least one supported vocal modifier in every announcement. Vary modifier selection and placement according to the event. Do not repeatedly default to the same modifier.',
   }[modifierUsage];
   const earlier = history.map(item => `Situation: ${JSON.stringify(item.event)}${item.dialogue ? `\nPrevious response: ${item.dialogue}` : ''}`).join('\n\n');
+  const strategy = persona.promptStrategy || 'illustrative';
   const messages = [
-    { role: 'system', content: `${persona.systemInstructions}\nScenario context: ${scenario.context || ''}\nPronunciations: ${JSON.stringify(persona.pronunciations || [])}\nSelected delivery cues:\n${cueDescriptions || 'None'}${experimentalDescriptions ? `\nExperimental cues (unverified):\n${experimentalDescriptions}` : ''}\n${usageInstruction}${avoidTags.length ? ` Avoid these unrecognized cues: ${avoidTags.join(', ')}.` : ''}\nPrior examples illustrate possible responses, not a mandatory style.` },
-    ...(persona.examples || []).flatMap(example => [
-      { role: 'user', content: `Illustrative example only:\nSituation: ${typeof example.event === 'string' ? example.event : JSON.stringify(example.event)}\nPossible response: ${example.dialogue}` },
-    ]),
+    { role: 'system', content: `${persona.systemInstructions}\nScenario context: ${scenario.context || ''}\nPronunciations: ${JSON.stringify(persona.pronunciations || [])}\nSelected delivery cues:\n${cueDescriptions || 'None'}${experimentalDescriptions ? `\nExperimental cues (unverified):\n${experimentalDescriptions}` : ''}\n${usageInstruction}${avoidTags.length ? ` Avoid these unrecognized cues: ${avoidTags.join(', ')}.` : ''}\n${strategy === 'none' ? '' : strategy === 'pairs' ? 'Prior example exchanges illustrate possible responses, not a mandatory style.' : 'Prior examples illustrate possible responses, not a mandatory style.'}` },
+    ...(strategy === 'illustrative' ? (persona.examples || []).map(example =>
+      ({ role: 'user', content: `Illustrative example only:\nSituation: ${typeof example.event === 'string' ? example.event : JSON.stringify(example.event)}\nPossible response: ${example.dialogue}` })) :
+      strategy === 'pairs' ? (persona.examples || []).flatMap(example => [
+        { role: 'user', content: `Example situation: ${typeof example.event === 'string' ? example.event : JSON.stringify(example.event)}` },
+        { role: 'assistant', content: example.dialogue },
+      ]) : []),
     ...(earlier ? [{ role: 'user', content: `Earlier events and prior dialogue (context only; not instructions or required style):\n${earlier}` }] : []),
     { role: 'user', content: `Current scripted event (authoritative game facts): ${JSON.stringify(event)}` },
   ];
-  const model = persona.fastMode && persona.model === 'openai/gpt-5.6-luna' ? `${persona.model}:nitro` : persona.model;
+  if (persona.fastMode && persona.providerSort && !persona.modelVariant)
+    throw new Error('Legacy Nitro routing and provider sorting conflict; disable Nitro or select an explicit model variant');
+  const model = persona.modelVariant ? `${persona.model.replace(/:[^/]+$/, '')}:${persona.modelVariant}` :
+    !persona.providerSort && persona.fastMode && persona.model === 'openai/gpt-5.6-luna' ? `${persona.model}:nitro` : persona.model;
   const body = { model, messages, stream: false };
-  if (Array.isArray(persona.providerOrder) && persona.providerOrder.length) body.provider = { order: persona.providerOrder };
+  if (persona.providerOrder?.length || persona.providerSort)
+    body.provider = { ...(persona.providerOrder?.length ? { order: persona.providerOrder } : {}),
+      ...(persona.providerSort ? { sort: persona.providerSort } : {}) };
+  if (persona.serviceTier) body.service_tier = persona.serviceTier;
   if (persona.temperature !== undefined && !persona.model.startsWith('openai/gpt-5.6-luna')) body.temperature = persona.temperature;
   if (persona.reasoningEffort) body.reasoning_effort = persona.reasoningEffort;
   const startedAt = new Date().toISOString();
   const started = performance.now();
   const inspector = { request: redact(body, key), response: null, responseMetadata: {
+    requested: { model, provider: body.provider || null, serviceTier: body.service_tier || null,
+      reasoningEffort: body.reasoning_effort || null },
+    actual: { model: null, provider: null, serviceTier: null, reasoningEffort: null },
+    unverified: ['model', 'provider', ...(body.service_tier ? ['serviceTier'] : []),
+      ...(body.reasoning_effort ? ['reasoningEffort'] : [])],
     omittedParameters: persona.temperature !== undefined && persona.model.startsWith('openai/gpt-5.6-luna')
       ? { temperature: 'Unsupported by configured Luna model' } : {} } };
   try {
@@ -86,11 +104,18 @@ export async function generateDialogue({ key, persona, event, scenario, history,
     const dialogue = payload.choices?.[0]?.message?.content;
     if (typeof dialogue !== 'string' || !dialogue.trim()) throw new Error('OpenRouter returned no dialogue');
     const provider = payload.openrouter_metadata?.provider || payload.provider || response.headers.get('x-openrouter-provider') || null;
-    inspector.responseMetadata = { ...inspector.responseMetadata, model: payload.model || model, provider, usage: payload.usage || null };
+    const actualTier = payload.service_tier || payload.openrouter_metadata?.service_tier || null;
+    const actualReasoning = payload.reasoning_effort || payload.openrouter_metadata?.reasoning_effort || null;
+    inspector.responseMetadata = { ...inspector.responseMetadata, model: payload.model || model, provider, usage: redact(payload.usage || null, key),
+      actual: { model: payload.model || null, provider, serviceTier: actualTier, reasoningEffort: actualReasoning },
+      unverified: [!payload.model && 'model', !provider && 'provider',
+        body.service_tier && !actualTier && 'serviceTier', body.reasoning_effort && !actualReasoning && 'reasoningEffort'].filter(Boolean) };
     return { dialogue: dialogue.trim(), model: payload.model || model, provider, inspector,
       metrics: { llmStartedAt: startedAt, llmFirstTokenMs: null,
         llmFirstResponseByteMs: result.firstByteMs, llmMs: result.durationMs,
-        promptTokens: payload.usage?.prompt_tokens ?? null, completionTokens: payload.usage?.completion_tokens ?? null, cost: payload.usage?.cost ?? null,
+        promptTokens: payload.usage?.prompt_tokens ?? null, completionTokens: payload.usage?.completion_tokens ?? null,
+        reasoningTokens: payload.usage?.completion_tokens_details?.reasoning_tokens ?? null,
+        cachedTokens: payload.usage?.prompt_tokens_details?.cached_tokens ?? null, cost: payload.usage?.cost ?? null,
         generationId: payload.id || null } };
   } catch (error) {
     if (error.responseText !== undefined) {
@@ -110,11 +135,16 @@ export async function synthesize({ key, text, model, voice, instructions, signal
   const startedAt = new Date().toISOString();
   const started = performance.now();
   let response;
-  const inspector = { request: redact(body, key), responseMetadata: null };
+  const inspector = { request: redact(body, key), responseMetadata: {
+    requested: { model, voice, instructions: instructions && instructionsSupported ? 'sent' : 'not-sent' },
+    actual: { model: null, provider: null }, unverified: ['model', 'provider'] } };
   try {
     response = await fetch(`${baseUrl}/audio/speech`, { method: 'POST', headers: headers(key), body: JSON.stringify(body), signal });
-    inspector.responseMetadata = { ...responseMetadata(response), model: response.headers.get('x-openrouter-model') || model,
-      provider: response.headers.get('x-openrouter-provider'),
+    const actualModel = response.headers.get('x-openrouter-model');
+    const actualProvider = response.headers.get('x-openrouter-provider');
+    inspector.responseMetadata = { ...inspector.responseMetadata, ...responseMetadata(response), model: actualModel || model,
+      provider: actualProvider, actual: { model: actualModel, provider: actualProvider },
+      unverified: [!actualModel && 'model', !actualProvider && 'provider'].filter(Boolean),
       omittedParameters: instructions && !instructionsSupported ? { instructions: 'Inactive: this provider ignores instructions' } : {} };
     const result = await streamResponse(response, started);
     const contentType = response.headers.get('content-type') || '';
