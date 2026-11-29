@@ -45,4 +45,5 @@ pnpm deploy                    # game build + production Worker deploy
 
 ## Changes
 
-- Commit coherent verified changes with Conventional Commit subjects. Include only your edits; leave unrelated work untouched.
+- Commit coherent verified changes with Conventional Commit subjects, including the package, e.g., fix (app): or feat (announcer).
+Include only your edits; leave unrelated work untouched.
