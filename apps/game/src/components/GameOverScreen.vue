@@ -48,7 +48,8 @@ const headline = computed(() => {
         "
       >
         <div
-          class="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center bg-ground/60 text-team-a"
+          class="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center bg-ground/60"
+          :class="winnerIndex === 0 ? 'text-team-a' : winnerIndex === 1 ? 'text-team-b' : 'text-ink-muted'"
         >
           <AppIcon name="trophy" :size="24" />
         </div>

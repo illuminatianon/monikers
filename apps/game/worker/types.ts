@@ -22,10 +22,13 @@ export interface GamePlayerDto {
   turn_order: number;
 }
 
+export type TeamColor = 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink';
+
 export interface GameTeamDto {
   id: number;
   team_index: number;
   name: string;
+  color: TeamColor | null;
   spoken_name: string | null;
   next_player_pos: number;
   score: number;

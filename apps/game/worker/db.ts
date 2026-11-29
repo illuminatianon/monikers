@@ -1,4 +1,4 @@
-import type { FullGameDto, GamePlayerDto, GameTeamDto, PlayerDto, TurnDto } from './types';
+import type { FullGameDto, GamePlayerDto, GameTeamDto, PlayerDto, TeamColor, TurnDto } from './types';
 
 interface RawPlayerRow {
   id: number;
@@ -24,6 +24,7 @@ interface RawTeamRow {
   id: number;
   team_index: number;
   name: string;
+  color: TeamColor | null;
   spoken_name: string | null;
   next_player_pos: number;
 }
@@ -75,7 +76,7 @@ export async function fetchFullGame(db: D1Database, gameId: number): Promise<Ful
   const [teamResult, playerResult, turnResult] = await Promise.all([
     db
       .prepare(
-        `SELECT id, team_index, name, spoken_name, next_player_pos
+        `SELECT id, team_index, name, spoken_name, color, next_player_pos
          FROM game_teams
          WHERE game_id = ?1
          ORDER BY team_index ASC`,
@@ -138,6 +139,7 @@ export async function fetchFullGame(db: D1Database, gameId: number): Promise<Ful
       id: teamId,
       team_index: Number(team.team_index),
       name: String(team.name),
+      color: team.color,
       spoken_name: team.spoken_name,
       next_player_pos: Number(team.next_player_pos),
       score,

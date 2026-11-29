@@ -1,3 +1,5 @@
+import type { TeamColor } from './teamColors';
+
 export type ScoringMode = 'card_value' | 'one_per_card' | 'casual';
 export type GameStatus = 'active' | 'completed' | 'abandoned';
 
@@ -23,6 +25,7 @@ export interface GameTeam {
   team_index: number;
   name: string;
   spoken_name: string | null;
+  color: TeamColor | null;
   next_player_pos: number;
   score: number;
   round_scores: Record<number, number>;
@@ -122,14 +125,6 @@ export function getCardCountAdvice(playerCount: number): CardCountAdvice | null 
   return { deal: 7, keep: 4, totalLabel: `${playerCount * 4} cards` };
 }
 
-export function buildTeamInitials(players: Array<{ name: string }>, fallback: string): string {
-  if (players.length === 0) return fallback;
-  const initials = players
-    .map((p) => p.name.trim().charAt(0).toUpperCase())
-    .filter(Boolean)
-    .join('');
-  return initials || fallback;
-}
 
 export function getCurrentAndNextClueGivers(game: FullGame) {
   const activeTeam =

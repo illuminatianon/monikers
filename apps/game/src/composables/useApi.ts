@@ -1,4 +1,5 @@
 import type { FullGame, Player, ScoringMode } from '@/types/game';
+import type { TeamColor } from '@/types/teamColors';
 
 export class ApiError extends Error {
   status: number;
@@ -93,7 +94,7 @@ export function useApi() {
 
   async function createGame(payload: {
     scoring_mode: ScoringMode;
-    teams: Array<{ name: string; spoken_name: string | null; player_ids: number[] }>;
+    teams: Array<{ color: TeamColor; player_ids: number[] }>;
   }): Promise<FullGame> {
     const data = await request<{ game: FullGame }>('/api/games', {
       method: 'POST',
@@ -131,7 +132,7 @@ export function useApi() {
     patch: {
       status?: 'active' | 'completed' | 'abandoned';
       tiebreaker_rule?: string | null;
-      teams?: Array<{ id: number; name: string; spoken_name?: string | null }>;
+      teams?: Array<{ id: number; color: TeamColor } | { id: number; name: string; spoken_name?: string | null }>;
     },
   ): Promise<FullGame> {
     const data = await request<{ game: FullGame }>(`/api/games/${gameId}`, {

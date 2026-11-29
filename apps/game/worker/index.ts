@@ -5,10 +5,19 @@ import {
   verifyPasscode,
 } from './auth';
 import { fetchFullGame, mapPlayerRow } from './db';
-import type { Env } from './types';
+import type { Env, TeamColor } from './types';
 
 const VALID_SCORING_MODES = new Set(['card_value', 'one_per_card', 'casual']);
 const VALID_STATUSES = new Set(['active', 'completed', 'abandoned']);
+const TEAM_COLORS: readonly string[] = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
+
+function isTeamColor(value: unknown): value is TeamColor {
+  return typeof value === 'string' && TEAM_COLORS.includes(value);
+}
+
+function colorName(color: TeamColor): string {
+  return color[0].toUpperCase() + color.slice(1);
+}
 
 function normalizeSpokenName(value: string | null | undefined): string | null {
   return value?.trim() || null;
@@ -261,7 +270,7 @@ async function handleCreateGame(request: Request, env: Env): Promise<Response> {
 
   const body = await readJson<{
     scoring_mode?: string;
-    teams?: Array<{ name: string; spoken_name?: string | null; player_ids: number[] }>;
+    teams?: Array<{ color?: TeamColor; name?: string; spoken_name?: string | null; player_ids: number[] }>;
   }>(request);
 
   const scoringMode =
@@ -273,11 +282,20 @@ async function handleCreateGame(request: Request, env: Env): Promise<Response> {
     return json({ error: 'Exactly two teams are required' }, 400);
   }
 
+  const colors = new Set<TeamColor>();
   const seenPlayers = new Set<number>();
   for (let i = 0; i < 2; i++) {
     const team = body.teams[i];
     if (!team || !Array.isArray(team.player_ids) || team.player_ids.length < 1) {
       return json({ error: `Team ${i + 1} must have at least 1 player` }, 400);
+    }
+    if (team.color !== undefined) {
+      if (!isTeamColor(team.color)) return json({ error: 'Invalid team color' }, 400);
+      if (colors.has(team.color)) return json({ error: 'Teams must have distinct colors' }, 400);
+      colors.add(team.color);
+      if ((team.name !== undefined && team.name !== colorName(team.color)) || team.spoken_name != null) {
+        return json({ error: 'Color teams cannot override their names' }, 400);
+      }
     }
     if (invalidSpokenName(team.spoken_name)) {
       return json({ error: 'Spoken name must be 80 characters or fewer' }, 400);
@@ -313,13 +331,13 @@ async function handleCreateGame(request: Request, env: Env): Promise<Response> {
   const playerInsertStmts: D1PreparedStatement[] = [];
   for (let teamIndex = 0; teamIndex < 2; teamIndex++) {
     const team = body.teams[teamIndex];
-    const teamName = (team.name || `Team ${teamIndex + 1}`).trim() || `Team ${teamIndex + 1}`;
+    const teamName = team.color ? colorName(team.color) : (team.name || `Team ${teamIndex + 1}`).trim() || `Team ${teamIndex + 1}`;
     const insertedTeam = await env.DB.prepare(
-      `INSERT INTO game_teams (game_id, team_index, name, spoken_name, next_player_pos)
-       VALUES (?1, ?2, ?3, ?4, 0)
+      `INSERT INTO game_teams (game_id, team_index, name, spoken_name, color, next_player_pos)
+       VALUES (?1, ?2, ?3, ?4, ?5, 0)
        RETURNING id`,
     )
-      .bind(gameId, teamIndex, teamName, normalizeSpokenName(team.spoken_name))
+      .bind(gameId, teamIndex, teamName, team.color ? null : normalizeSpokenName(team.spoken_name), team.color ?? null)
       .first<{ id: number }>();
 
     if (!insertedTeam) {
@@ -371,7 +389,7 @@ async function handlePatchGame(request: Request, env: Env, gameId: number): Prom
   const body = await readJson<{
     status?: string;
     tiebreaker_rule?: string | null;
-    teams?: Array<{ id: number; name?: string; spoken_name?: string | null }>;
+    teams?: Array<{ id: number; color?: TeamColor; name?: string; spoken_name?: string | null }>;
   }>(request);
 
   let nextStatus = existing.status;
@@ -405,22 +423,49 @@ async function handlePatchGame(request: Request, env: Env, gameId: number): Prom
   ];
 
   if (Array.isArray(body.teams)) {
+    const teamRows = await env.DB.prepare(
+      `SELECT id, color FROM game_teams WHERE game_id = ?1`,
+    ).bind(gameId).all<{ id: number; color: TeamColor | null }>();
+    const currentColors = new Map((teamRows.results ?? []).map((row) => [Number(row.id), row.color]));
+    const nextColors = new Map(currentColors);
+    const updates = new Set<number>();
     for (const teamUpdate of body.teams) {
+      if (!teamUpdate || !Number.isInteger(teamUpdate.id) || !currentColors.has(teamUpdate.id) || updates.has(teamUpdate.id)) {
+        return json({ error: 'Invalid team ID' }, 400);
+      }
+      updates.add(teamUpdate.id);
+      if (teamUpdate.color !== undefined) {
+        if (!isTeamColor(teamUpdate.color)) return json({ error: 'Invalid team color' }, 400);
+        nextColors.set(teamUpdate.id, teamUpdate.color);
+      }
+      const color = nextColors.get(teamUpdate.id);
+      if (color && ((teamUpdate.name !== undefined && teamUpdate.name !== colorName(color)) || teamUpdate.spoken_name != null)) {
+        return json({ error: 'Color teams cannot override their names' }, 400);
+      }
       if (invalidSpokenName(teamUpdate.spoken_name)) {
         return json({ error: 'Spoken name must be 80 characters or fewer' }, 400);
       }
-      const teamId = Number(teamUpdate.id);
-      const name = typeof teamUpdate.name === 'string' ? teamUpdate.name.trim() : '';
-      if (Number.isInteger(teamId) && teamId > 0 && (name || teamUpdate.spoken_name !== undefined)) {
-        stmts.push(
-          env.DB.prepare(
+    }
+    const colors = [...nextColors.values()].filter((color) => color !== null);
+    if (new Set(colors).size !== colors.length) {
+      return json({ error: 'Teams must have distinct colors' }, 400);
+    }
+    for (const teamUpdate of body.teams) {
+      if (teamUpdate.color !== undefined) {
+        stmts.push(env.DB.prepare(
+          `UPDATE game_teams SET color = ?1, name = ?2, spoken_name = NULL WHERE id = ?3 AND game_id = ?4`,
+        ).bind(teamUpdate.color, colorName(teamUpdate.color), teamUpdate.id, gameId));
+      } else if (nextColors.get(teamUpdate.id) === null) {
+        const name = typeof teamUpdate.name === 'string' ? teamUpdate.name.trim() : '';
+        if (name || teamUpdate.spoken_name !== undefined) {
+          stmts.push(env.DB.prepare(
             `UPDATE game_teams
              SET name = COALESCE(?1, name),
                  spoken_name = CASE WHEN ?2 THEN ?3 ELSE spoken_name END
              WHERE id = ?4 AND game_id = ?5`,
           ).bind(name || null, teamUpdate.spoken_name !== undefined ? 1 : 0,
-            normalizeSpokenName(teamUpdate.spoken_name), teamId, gameId),
-        );
+            normalizeSpokenName(teamUpdate.spoken_name), teamUpdate.id, gameId));
+        }
       }
     }
   }

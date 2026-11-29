@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   getCurrentAndNextClueGivers,
   getRoundInfo,
@@ -7,6 +7,7 @@ import {
   type Player,
   type ScoringMode,
 } from '@/types/game';
+import { TEAM_STYLE_KEYS, teamColorStyles, type TeamColor } from '@/types/teamColors';
 import { ApiError, useApi } from '@/composables/useApi';
 import { useTts } from '@/composables/useTts';
 
@@ -23,6 +24,7 @@ const tts = useTts();
 type Screen = 'loading' | 'auth' | 'setup' | 'game' | 'gameover';
 const screen = ref<Screen>('loading');
 
+
 const authLoading = ref(false);
 const authError = ref<string | null>(null);
 
@@ -35,6 +37,28 @@ const setupError = ref<string | null>(null);
 const activeGame = ref<FullGame | null>(null);
 const completedGame = ref<FullGame | null>(null);
 const preselectedRosterIds = ref<number[]>([]);
+const themeSources = [
+  () => screen.value,
+  () => activeGame.value?.teams[0]?.color,
+  () => activeGame.value?.teams[1]?.color,
+  () => completedGame.value?.teams[0]?.color,
+  () => completedGame.value?.teams[1]?.color,
+];
+
+watch(themeSources, () => {
+  const game = screen.value === 'game' ? activeGame.value
+    : screen.value === 'gameover' ? completedGame.value : null;
+  const styles = teamColorStyles(game?.teams[0]?.color ?? null, game?.teams[1]?.color ?? null);
+  for (const key of TEAM_STYLE_KEYS) {
+    const value = styles[key];
+    if (value) document.documentElement.style.setProperty(key, value);
+    else document.documentElement.style.removeProperty(key);
+  }
+}, { immediate: true });
+
+onUnmounted(() => {
+  for (const key of TEAM_STYLE_KEYS) document.documentElement.style.removeProperty(key);
+});
 
 // Score sheet state
 const scoreSheetOpen = ref(false);
@@ -155,7 +179,7 @@ async function handleEditPlayer(payload: { id: number; name: string; spoken_name
 
 async function handleStartGame(payload: {
   scoring_mode: ScoringMode;
-  teams: Array<{ name: string; spoken_name: string | null; player_ids: number[] }>;
+  teams: Array<{ color: TeamColor; player_ids: number[] }>;
 }) {
   startingGame.value = true;
   setupError.value = null;
@@ -323,6 +347,15 @@ async function handleRenameTeams(teams: Array<{ id: number; name: string; spoken
     showToast(handleApiError(err, 'Could not rename teams'));
   }
 }
+async function handleChangeTeamColors(teams: Array<{ id: number; color: TeamColor }>) {
+  if (!activeGame.value) return;
+  try {
+    activeGame.value = await api.updateGame(activeGame.value.id, { teams });
+  } catch (err) {
+    showToast(handleApiError(err, 'Could not change team colors'));
+  }
+}
+
 
 function handlePlayAgain() {
   if (completedGame.value) {
@@ -379,6 +412,7 @@ function handlePlayAgain() {
         @undo-last-turn="handleUndoLastTurn(false)"
         @end-game="handleEndGame"
         @rename-teams="handleRenameTeams"
+        @change-team-colors="handleChangeTeamColors"
       />
 
       <!-- Screen 4: Post-Turn Score Sheet -->

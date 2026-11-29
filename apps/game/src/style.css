@@ -15,7 +15,7 @@
   --color-ink-muted: #a99f93;
   --color-ink-subtle: #786f65;
 
-  /* Team identities */
+  /* Legacy team defaults; new games override all six variables with the selected palette. */
   --color-team-a: #f2a93b;
   --color-team-a-surface: #2b2113;
   --color-team-a-ink: #1a1308;
@@ -23,6 +23,9 @@
   --color-team-b: #48bfe3;
   --color-team-b-surface: #11252d;
   --color-team-b-ink: #071920;
+
+  /* Player roster status is independent of either team's color. */
+  --color-regular: #f2a93b;
 
   /* Action & semantic states */
   --color-accent: #e85d4a;

@@ -2,13 +2,20 @@
 import { computed, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import {
-  buildTeamInitials,
   getCardCountAdvice,
   getRoundInfo,
   type FullGame,
   type Player,
   type ScoringMode,
 } from '@/types/game';
+import {
+  TEAM_COLOR_IDS,
+  TEAM_PALETTE,
+  randomTeamColors,
+  selectTeamColor,
+  teamColorStyles,
+  type TeamColor,
+} from '@/types/teamColors';
 
 const props = defineProps<{
   players: Player[];
@@ -27,7 +34,7 @@ const emit = defineEmits<{
     e: 'start-game',
     payload: {
       scoring_mode: ScoringMode;
-      teams: Array<{ name: string; spoken_name: string | null; player_ids: number[] }>;
+      teams: Array<{ color: TeamColor; player_ids: number[] }>;
     },
   ): void;
 }>();
@@ -36,12 +43,10 @@ const selectedIds = ref<number[]>([...props.initialSelectedIds]);
 const team0Ids = ref<number[]>([]);
 const team1Ids = ref<number[]>([]);
 
-const team0CustomName = ref<string | null>(null);
-const team1CustomName = ref<string | null>(null);
-const team0SpokenName = ref('');
-const team1SpokenName = ref('');
-const editingTeamIndex = ref<0 | 1 | null>(null);
-const editingTeamDraft = ref('');
+const teamColors = ref<readonly [TeamColor, TeamColor]>(randomTeamColors());
+const team0Name = computed(() => TEAM_PALETTE[teamColors.value[0]].label);
+const team1Name = computed(() => TEAM_PALETTE[teamColors.value[1]].label);
+const teamStyles = computed(() => teamColorStyles(teamColors.value[0], teamColors.value[1]));
 
 const newPlayerName = ref('');
 const newPlayerSpokenName = ref('');
@@ -109,13 +114,9 @@ const team1Players = computed(() =>
   team1Ids.value.map((id) => playerMap.value.get(id)).filter((p): p is Player => Boolean(p)),
 );
 
-const team0Name = computed(
-  () => team0CustomName.value ?? buildTeamInitials(team0Players.value, 'Team 1'),
-);
-
-const team1Name = computed(
-  () => team1CustomName.value ?? buildTeamInitials(team1Players.value, 'Team 2'),
-);
+function changeTeamColor(teamIndex: 0 | 1, next: TeamColor) {
+  teamColors.value = selectTeamColor(teamColors.value, teamIndex, next);
+}
 
 const cardAdvice = computed(() => getCardCountAdvice(selectedIds.value.length));
 
@@ -175,26 +176,6 @@ function reorderPlayer(teamIndex: 0 | 1, pos: number, delta: -1 | 1) {
   }
 }
 
-function startEditingTeamName(teamIndex: 0 | 1) {
-  editingTeamIndex.value = teamIndex;
-  editingTeamDraft.value = teamIndex === 0 ? team0Name.value : team1Name.value;
-}
-
-function commitTeamName(teamIndex: 0 | 1) {
-  const trimmed = editingTeamDraft.value.trim();
-  const autoName =
-    teamIndex === 0
-      ? buildTeamInitials(team0Players.value, 'Team 1')
-      : buildTeamInitials(team1Players.value, 'Team 2');
-  const nextCustom = trimmed && trimmed !== autoName ? trimmed : null;
-  if (teamIndex === 0) {
-    team0CustomName.value = nextCustom;
-  } else {
-    team1CustomName.value = nextCustom;
-  }
-  editingTeamIndex.value = null;
-}
-
 function handleAddPlayer() {
   const trimmed = newPlayerName.value.trim();
   if (!trimmed) return;
@@ -250,8 +231,8 @@ function handleStartGame() {
   emit('start-game', {
     scoring_mode: scoringMode.value,
     teams: [
-      { name: team0Name.value, spoken_name: team0SpokenName.value.trim() || (team0CustomName.value ? null : 'Team One'), player_ids: [...team0Ids.value] },
-      { name: team1Name.value, spoken_name: team1SpokenName.value.trim() || (team1CustomName.value ? null : 'Team Two'), player_ids: [...team1Ids.value] },
+      { color: teamColors.value[0], player_ids: [...team0Ids.value] },
+      { color: teamColors.value[1], player_ids: [...team1Ids.value] },
     ],
   });
 }
@@ -264,7 +245,7 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col max-w-[430px] mx-auto pb-28">
+  <div class="min-h-dvh flex flex-col max-w-[430px] mx-auto pb-28" :style="teamStyles">
     <!-- Header -->
     <header class="px-5 pt-6 pb-4 flex items-baseline justify-between">
       <h1 class="font-display text-2xl font-extrabold tracking-[-0.025em] text-ink">
@@ -370,7 +351,7 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
               v-if="player.is_regular"
               name="star-filled"
               :size="12"
-              :class="isSelected(player.id) ? 'text-ground/70' : 'text-team-a'"
+              :class="isSelected(player.id) ? 'text-ground/70' : 'text-regular'"
             />
             <span>{{ player.name }}</span>
           </button>
@@ -413,7 +394,7 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
           </label>
           <p class="text-xs text-ink-muted">Leave blank to use the normal display name.</p>
           <label class="flex items-center gap-2.5 text-sm text-ink">
-            <input v-model="editingPlayerRegular" type="checkbox" class="accent-team-a w-4 h-4" />
+            <input v-model="editingPlayerRegular" type="checkbox" class="accent-regular w-4 h-4" />
             Regular player
           </label>
           <div class="flex justify-end gap-2">
@@ -452,7 +433,7 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
                 :aria-pressed="newPlayerRegular"
                 :title="newPlayerRegular ? 'Saving as regular' : 'Save as regular'"
                 class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
-                :class="newPlayerRegular ? 'text-team-a bg-team-a/15' : 'text-ink-subtle hover:text-ink-muted'"
+                :class="newPlayerRegular ? 'text-regular bg-regular/15' : 'text-ink-subtle hover:text-ink-muted'"
                 @click="newPlayerRegular = !newPlayerRegular"
               >
                 <AppIcon :name="newPlayerRegular ? 'star-filled' : 'star'" :size="16" />
@@ -525,46 +506,24 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
         <div class="grid grid-cols-2 gap-3">
           <!-- Team 0 -->
           <div class="bg-team-a-surface border border-team-a/25 rounded-2xl p-3 flex flex-col gap-2">
-            <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-team-a/15">
-              <form
-                v-if="editingTeamIndex === 0"
-                class="w-full"
-                @submit.prevent="commitTeamName(0)"
-              >
-                <input
-                  v-model="editingTeamDraft"
-                  type="text"
-                  maxlength="24"
-                  aria-label="Team 1 name"
-                  class="w-full bg-ground/80 text-team-a font-display font-bold text-base px-2 py-0.5 rounded-lg border border-team-a/40 focus:outline-none"
-                  autofocus
-                  @blur="commitTeamName(0)"
-                  @keydown.escape="editingTeamIndex = null"
-                />
-              </form>
-              <button
-                v-else
-                type="button"
-                class="flex items-center gap-1.5 min-w-0 text-left group"
-                @click="startEditingTeamName(0)"
-              >
-                <span class="font-display font-bold text-base text-team-a truncate">
-                  {{ team0Name }}
-                </span>
-                <AppIcon name="edit" :size="13" class="text-team-a/55 group-hover:text-team-a shrink-0" />
-              </button>
+            <div class="flex items-center gap-2 pb-1.5 border-b border-team-a/15">
+              <span class="w-2.5 h-2.5 rounded-full bg-team-a shrink-0" aria-hidden="true" />
+              <span class="font-display font-bold text-base text-team-a truncate">{{ team0Name }}</span>
             </div>
-
-            <label class="block text-[11px] font-semibold leading-tight text-team-a">
-              Spoken name / pronunciation
-              <input
-                v-model="team0SpokenName"
-                type="text"
-                maxlength="80"
-                :placeholder="team0CustomName ? team0Name : 'Team One'"
-                class="block w-full min-w-0 h-10 mt-1.5 px-2.5 rounded-xl bg-ground/65 border border-team-a/25 text-sm font-medium text-ink placeholder:text-ink-muted focus:border-team-a focus:outline-none"
-              />
-            </label>
+            <label for="team-color-0" class="text-xs font-semibold text-team-a">Team 1 color</label>
+            <select
+              id="team-color-0"
+              :value="teamColors[0]"
+              class="w-full h-11 px-2 rounded-xl bg-ground/80 border border-team-a/40 text-sm font-semibold text-ink focus:border-team-a focus:outline-none"
+              @change="changeTeamColor(0, ($event.target as HTMLSelectElement).value as TeamColor)"
+            >
+              <option
+                v-for="color in TEAM_COLOR_IDS"
+                :key="color"
+                :value="color"
+                :disabled="color === teamColors[1]"
+              >{{ TEAM_PALETTE[color].label }}</option>
+            </select>
 
             <ul class="space-y-1.5">
               <li
@@ -609,46 +568,24 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
 
           <!-- Team 1 -->
           <div class="bg-team-b-surface border border-team-b/25 rounded-2xl p-3 flex flex-col gap-2">
-            <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-team-b/15">
-              <form
-                v-if="editingTeamIndex === 1"
-                class="w-full"
-                @submit.prevent="commitTeamName(1)"
-              >
-                <input
-                  v-model="editingTeamDraft"
-                  type="text"
-                  maxlength="24"
-                  aria-label="Team 2 name"
-                  class="w-full bg-ground/80 text-team-b font-display font-bold text-base px-2 py-0.5 rounded-lg border border-team-b/40 focus:outline-none"
-                  autofocus
-                  @blur="commitTeamName(1)"
-                  @keydown.escape="editingTeamIndex = null"
-                />
-              </form>
-              <button
-                v-else
-                type="button"
-                class="flex items-center gap-1.5 min-w-0 text-left group"
-                @click="startEditingTeamName(1)"
-              >
-                <span class="font-display font-bold text-base text-team-b truncate">
-                  {{ team1Name }}
-                </span>
-                <AppIcon name="edit" :size="13" class="text-team-b/55 group-hover:text-team-b shrink-0" />
-              </button>
+            <div class="flex items-center gap-2 pb-1.5 border-b border-team-b/15">
+              <span class="w-2.5 h-2.5 rounded-full bg-team-b shrink-0" aria-hidden="true" />
+              <span class="font-display font-bold text-base text-team-b truncate">{{ team1Name }}</span>
             </div>
-
-            <label class="block text-[11px] font-semibold leading-tight text-team-b">
-              Spoken name / pronunciation
-              <input
-                v-model="team1SpokenName"
-                type="text"
-                maxlength="80"
-                :placeholder="team1CustomName ? team1Name : 'Team Two'"
-                class="block w-full min-w-0 h-10 mt-1.5 px-2.5 rounded-xl bg-ground/65 border border-team-b/25 text-sm font-medium text-ink placeholder:text-ink-muted focus:border-team-b focus:outline-none"
-              />
-            </label>
+            <label for="team-color-1" class="text-xs font-semibold text-team-b">Team 2 color</label>
+            <select
+              id="team-color-1"
+              :value="teamColors[1]"
+              class="w-full h-11 px-2 rounded-xl bg-ground/80 border border-team-b/40 text-sm font-semibold text-ink focus:border-team-b focus:outline-none"
+              @change="changeTeamColor(1, ($event.target as HTMLSelectElement).value as TeamColor)"
+            >
+              <option
+                v-for="color in TEAM_COLOR_IDS"
+                :key="color"
+                :value="color"
+                :disabled="color === teamColors[0]"
+              >{{ TEAM_PALETTE[color].label }}</option>
+            </select>
 
             <ul class="space-y-1.5">
               <li
@@ -691,9 +628,7 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
             </p>
           </div>
         </div>
-        <p class="text-xs text-ink-muted">
-          Blank uses Team One or Team Two for initials; custom team names speak as entered.
-        </p>
+        <p class="text-xs text-ink-muted">Each team needs a different color. Colors stay with teams when you shuffle players.</p>
       </section>
 
       <!-- Collapsed Settings Drawer -->

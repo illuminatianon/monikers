@@ -1,309 +1,299 @@
 {
   "id": "demo-game-spoken-names",
-  "name": "Complete Monikers game — spoken names",
-  "context": "Teams: RCJ (Robin, Camille, Joel) and SEJ (Sophie, Ellie, Jaime). Event data supplies authoritative game facts; do not invent rules, cards, scores, or turn order. Speech forms are supplied separately from display labels. Jaime is spoken as Jamie; RCJ is spoken as Team One and SEJ as Team Two. Use these provided speech forms without changing display labels.",
+  "name": "Complete Monikers game — Red vs Pink",
+  "context": "Teams: Red (Robin, Camille, Joel) and Pink (Sophie, Ellie, Jamie). Event data supplies authoritative game facts; do not invent rules, cards, scores, or turn order.",
   "events": [
     {
       "type": "game_started",
-      "description": "Introduce the two teams: RCJ (Robin, Camille, Joel) and SEJ (Sophie, Ellie, Jaime).",
+      "description": "Introduce the two teams: Red (Robin, Camille, Joel) and Pink (Sophie, Ellie, Jamie).",
       "scores": {
-        "RCJ": 0,
-        "SEJ": 0
-      },
-      "spokenTeams": {
-        "RCJ": "Team One",
-        "SEJ": "Team Two"
+        "Red": 0,
+        "Pink": 0
       }
     },
     {
       "type": "round_started",
       "round": 1,
       "roundName": "Anything Goes",
-      "description": "Round 1 begins: Anything Goes. Robin of RCJ starts.",
+      "description": "Round 1 begins: Anything Goes. Robin of Red starts.",
       "nextPlayer": "Robin",
       "scores": {
-        "RCJ": 0,
-        "SEJ": 0
+        "Red": 0,
+        "Pink": 0
       }
     },
     {
       "type": "turn_completed",
       "round": 1,
       "player": "Robin",
-      "team": "RCJ",
+      "team": "Red",
       "points": 12,
       "description": "Robin scores 12 points. Sophie is next.",
       "nextPlayer": "Sophie",
       "scores": {
-        "RCJ": 12,
-        "SEJ": 0
+        "Red": 12,
+        "Pink": 0
       }
     },
     {
       "type": "turn_completed",
       "round": 1,
       "player": "Sophie",
-      "team": "SEJ",
+      "team": "Pink",
       "points": 15,
       "description": "Sophie scores 15 points. Camille is next.",
       "nextPlayer": "Camille",
       "scores": {
-        "RCJ": 12,
-        "SEJ": 15
+        "Red": 12,
+        "Pink": 15
       }
     },
     {
       "type": "turn_completed",
       "round": 1,
       "player": "Camille",
-      "team": "RCJ",
+      "team": "Red",
       "points": 8,
       "description": "Camille scores 8 points. Ellie is next.",
       "nextPlayer": "Ellie",
       "scores": {
-        "RCJ": 20,
-        "SEJ": 15
+        "Red": 20,
+        "Pink": 15
       }
     },
     {
       "type": "turn_completed",
       "round": 1,
       "player": "Ellie",
-      "team": "SEJ",
+      "team": "Pink",
       "points": 5,
       "description": "Ellie scores 5 points. Joel is next.",
       "nextPlayer": "Joel",
       "scores": {
-        "RCJ": 20,
-        "SEJ": 20
+        "Red": 20,
+        "Pink": 20
       }
     },
     {
       "type": "turn_completed",
       "round": 1,
       "player": "Joel",
-      "team": "RCJ",
+      "team": "Red",
       "points": 0,
-      "description": "Joel scores 0 points. Jaime is next.",
-      "nextPlayer": "Jaime",
+      "description": "Joel scores 0 points. Jamie is next.",
+      "nextPlayer": "Jamie",
       "scores": {
-        "RCJ": 20,
-        "SEJ": 20
-      },
-      "spokenNextPlayer": "Jamie"
+        "Red": 20,
+        "Pink": 20
+      }
     },
     {
       "type": "turn_completed",
       "round": 1,
-      "player": "Jaime",
-      "team": "SEJ",
+      "player": "Jamie",
+      "team": "Pink",
       "points": 6,
-      "description": "Jaime scores 6 points.",
+      "description": "Jamie scores 6 points.",
       "scores": {
-        "RCJ": 20,
-        "SEJ": 26
-      },
-      "spokenPlayer": "Jamie"
+        "Red": 20,
+        "Pink": 26
+      }
     },
     {
       "type": "round_completed",
       "round": 1,
       "roundName": "Anything Goes",
-      "description": "Round 1 is complete. SEJ leads 26–20.",
+      "description": "Round 1 is complete. Pink leads 26–20.",
       "scores": {
-        "RCJ": 20,
-        "SEJ": 26
+        "Red": 20,
+        "Pink": 26
       }
     },
     {
       "type": "round_started",
       "round": 2,
       "roundName": "One Word",
-      "description": "Round 2 begins: One Word. RCJ trails 20–26. Robin starts.",
+      "description": "Round 2 begins: One Word. Red trails 20–26. Robin starts.",
       "nextPlayer": "Robin",
       "scores": {
-        "RCJ": 20,
-        "SEJ": 26
+        "Red": 20,
+        "Pink": 26
       }
     },
     {
       "type": "turn_completed",
       "round": 2,
       "player": "Robin",
-      "team": "RCJ",
+      "team": "Red",
       "points": 4,
       "description": "Robin scores 4 points. Sophie is next.",
       "nextPlayer": "Sophie",
       "scores": {
-        "RCJ": 24,
-        "SEJ": 26
+        "Red": 24,
+        "Pink": 26
       }
     },
     {
       "type": "turn_completed",
       "round": 2,
       "player": "Sophie",
-      "team": "SEJ",
+      "team": "Pink",
       "points": 8,
       "description": "Sophie scores 8 points. Camille is next.",
       "nextPlayer": "Camille",
       "scores": {
-        "RCJ": 24,
-        "SEJ": 34
+        "Red": 24,
+        "Pink": 34
       }
     },
     {
       "type": "turn_completed",
       "round": 2,
       "player": "Camille",
-      "team": "RCJ",
+      "team": "Red",
       "points": 9,
       "description": "Camille scores 9 points. Ellie is next.",
       "nextPlayer": "Ellie",
       "scores": {
-        "RCJ": 33,
-        "SEJ": 34
+        "Red": 33,
+        "Pink": 34
       }
     },
     {
       "type": "turn_completed",
       "round": 2,
       "player": "Ellie",
-      "team": "SEJ",
+      "team": "Pink",
       "points": 4,
       "description": "Ellie scores 4 points. Joel is next.",
       "nextPlayer": "Joel",
       "scores": {
-        "RCJ": 33,
-        "SEJ": 38
+        "Red": 33,
+        "Pink": 38
       }
     },
     {
       "type": "turn_completed",
       "round": 2,
       "player": "Joel",
-      "team": "RCJ",
+      "team": "Red",
       "points": 0,
-      "description": "Joel scores 0 points again. Jaime is next.",
-      "nextPlayer": "Jaime",
+      "description": "Joel scores 0 points again. Jamie is next.",
+      "nextPlayer": "Jamie",
       "scores": {
-        "RCJ": 33,
-        "SEJ": 38
-      },
-      "spokenNextPlayer": "Jamie"
+        "Red": 33,
+        "Pink": 38
+      }
     },
     {
       "type": "turn_completed",
       "round": 2,
-      "player": "Jaime",
-      "team": "SEJ",
+      "player": "Jamie",
+      "team": "Pink",
       "points": 3,
-      "description": "Jaime scores 3 points.",
+      "description": "Jamie scores 3 points.",
       "scores": {
-        "RCJ": 33,
-        "SEJ": 41
-      },
-      "spokenPlayer": "Jamie"
+        "Red": 33,
+        "Pink": 41
+      }
     },
     {
       "type": "round_completed",
       "round": 2,
       "roundName": "One Word",
-      "description": "Round 2 is complete. SEJ leads 41–33.",
+      "description": "Round 2 is complete. Pink leads 41–33.",
       "scores": {
-        "RCJ": 33,
-        "SEJ": 41
+        "Red": 33,
+        "Pink": 41
       }
     },
     {
       "type": "round_started",
       "round": 3,
       "roundName": "Charades",
-      "description": "Round 3 begins: Charades. RCJ trails 33–41. Robin starts.",
+      "description": "Round 3 begins: Charades. Red trails 33–41. Robin starts.",
       "nextPlayer": "Robin",
       "scores": {
-        "RCJ": 33,
-        "SEJ": 41
+        "Red": 33,
+        "Pink": 41
       }
     },
     {
       "type": "turn_completed",
       "round": 3,
       "player": "Robin",
-      "team": "RCJ",
+      "team": "Red",
       "points": 6,
       "description": "Robin scores 6 points. Sophie is next.",
       "nextPlayer": "Sophie",
       "scores": {
-        "RCJ": 39,
-        "SEJ": 41
+        "Red": 39,
+        "Pink": 41
       }
     },
     {
       "type": "turn_completed",
       "round": 3,
       "player": "Sophie",
-      "team": "SEJ",
+      "team": "Pink",
       "points": 3,
       "description": "Sophie scores 3 points. Camille is next.",
       "nextPlayer": "Camille",
       "scores": {
-        "RCJ": 39,
-        "SEJ": 44
+        "Red": 39,
+        "Pink": 44
       }
     },
     {
       "type": "turn_completed",
       "round": 3,
       "player": "Camille",
-      "team": "RCJ",
+      "team": "Red",
       "points": 5,
       "description": "Camille scores 5 points. The score is tied 44–44. Ellie is next.",
       "nextPlayer": "Ellie",
       "scores": {
-        "RCJ": 44,
-        "SEJ": 44
+        "Red": 44,
+        "Pink": 44
       }
     },
     {
       "type": "turn_completed",
       "round": 3,
       "player": "Ellie",
-      "team": "SEJ",
+      "team": "Pink",
       "points": 2,
       "description": "Ellie scores 2 points. Joel is next.",
       "nextPlayer": "Joel",
       "scores": {
-        "RCJ": 44,
-        "SEJ": 46
+        "Red": 44,
+        "Pink": 46
       }
     },
     {
       "type": "turn_completed",
       "round": 3,
       "player": "Joel",
-      "team": "RCJ",
+      "team": "Red",
       "points": 12,
-      "description": "Joel scores 12 points. Jaime is next.",
-      "nextPlayer": "Jaime",
+      "description": "Joel scores 12 points. Jamie is next.",
+      "nextPlayer": "Jamie",
       "scores": {
-        "RCJ": 56,
-        "SEJ": 46
-      },
-      "spokenNextPlayer": "Jamie"
+        "Red": 56,
+        "Pink": 46
+      }
     },
     {
       "type": "turn_completed",
       "round": 3,
-      "player": "Jaime",
-      "team": "SEJ",
+      "player": "Jamie",
+      "team": "Pink",
       "points": 10,
-      "description": "Jaime scores 10 points. The score is tied 56–56.",
+      "description": "Jamie scores 10 points. The score is tied 56–56.",
       "scores": {
-        "RCJ": 56,
-        "SEJ": 56
-      },
-      "spokenPlayer": "Jamie"
+        "Red": 56,
+        "Pink": 56
+      }
     },
     {
       "type": "round_completed",
@@ -311,47 +301,47 @@
       "roundName": "Charades",
       "description": "Round 3 is complete in a 56–56 tie.",
       "scores": {
-        "RCJ": 56,
-        "SEJ": 56
+        "Red": 56,
+        "Pink": 56
       }
     },
     {
       "type": "tiebreaker_selected",
       "description": "The tiebreaker is Charades under a bedsheet. The score is tied 56–56.",
       "scores": {
-        "RCJ": 56,
-        "SEJ": 56
+        "Red": 56,
+        "Pink": 56
       }
     },
     {
       "type": "turn_completed",
       "round": 4,
-      "team": "RCJ",
+      "team": "Red",
       "points": 3,
-      "description": "RCJ scores 3 points in the bedsheet Charades tiebreaker.",
+      "description": "Red scores 3 points in the bedsheet Charades tiebreaker.",
       "scores": {
-        "RCJ": 59,
-        "SEJ": 56
+        "Red": 59,
+        "Pink": 56
       }
     },
     {
       "type": "turn_completed",
       "round": 4,
-      "team": "SEJ",
+      "team": "Pink",
       "points": 1,
-      "description": "SEJ scores 1 point in the bedsheet Charades tiebreaker.",
+      "description": "Pink scores 1 point in the bedsheet Charades tiebreaker.",
       "scores": {
-        "RCJ": 59,
-        "SEJ": 57
+        "Red": 59,
+        "Pink": 57
       }
     },
     {
       "type": "game_completed",
-      "description": "The game is complete. RCJ wins 59–57 over SEJ.",
-      "winner": "RCJ",
+      "description": "The game is complete. Red wins 59–57 over Pink.",
+      "winner": "Red",
       "scores": {
-        "RCJ": 59,
-        "SEJ": 57
+        "Red": 59,
+        "Pink": 57
       }
     }
   ]

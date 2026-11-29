@@ -1,5 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import type { TeamColor } from '../src/types/game';
+
+const TEAM_COLORS: readonly string[] = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
+function isTeamColor(value: unknown): value is TeamColor {
+  return typeof value === 'string' && TEAM_COLORS.includes(value);
+}
+function colorName(color: TeamColor): string {
+  return color[0].toUpperCase() + color.slice(1);
+}
 
 interface MockPlayer {
   id: number;
@@ -34,6 +43,7 @@ interface MockGame {
     id: number;
     team_index: number;
     name: string;
+    color: TeamColor | null;
     spoken_name: string | null;
     next_player_pos: number;
     players: Array<{ id: number; player_id: number; name: string; spoken_name: string | null; turn_order: number }>;
@@ -206,14 +216,23 @@ export function devMockApiPlugin(): Plugin {
 
         if (url === '/api/games' && method === 'POST') {
           const body = await readBody(req);
-          const rawTeams = body.teams as Array<{ name: string; spoken_name?: string | null; player_ids: number[] }>;
+          const rawTeams = body.teams as Array<{ color?: TeamColor; name?: string; spoken_name?: string | null; player_ids: number[] }>;
           if (!Array.isArray(rawTeams) || rawTeams.length !== 2) {
             return sendJson(res, 400, { error: 'Exactly two teams are required' });
           }
+          const colors = new Set<TeamColor>();
           const seen = new Set<number>();
           for (const [idx, team] of rawTeams.entries()) {
             if (!team || !Array.isArray(team.player_ids) || team.player_ids.length < 1) {
               return sendJson(res, 400, { error: `Team ${idx + 1} must have at least 1 player` });
+            }
+            if (team.color !== undefined) {
+              if (!isTeamColor(team.color)) return sendJson(res, 400, { error: 'Invalid team color' });
+              if (colors.has(team.color)) return sendJson(res, 400, { error: 'Teams must have distinct colors' });
+              colors.add(team.color);
+              if ((team.name !== undefined && team.name !== colorName(team.color)) || team.spoken_name != null) {
+                return sendJson(res, 400, { error: 'Color teams cannot override their names' });
+              }
             }
             if (team.spoken_name != null && (typeof team.spoken_name !== 'string' || team.spoken_name.trim().length > 80)) {
               return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
@@ -241,8 +260,9 @@ export function devMockApiPlugin(): Plugin {
             teams: rawTeams.map((t, idx) => ({
               id: gameId * 10 + idx,
               team_index: idx,
-              name: (t.name || `Team ${idx + 1}`).trim() || `Team ${idx + 1}`,
-              spoken_name: typeof t.spoken_name === 'string' ? t.spoken_name.trim() || null : null,
+              name: t.color ? colorName(t.color) : (t.name || `Team ${idx + 1}`).trim() || `Team ${idx + 1}`,
+              spoken_name: t.color ? null : typeof t.spoken_name === 'string' ? t.spoken_name.trim() || null : null,
+              color: t.color ?? null,
               next_player_pos: 0,
               players: t.player_ids.map((pid, order) => {
                 const player = players.find((p) => p.id === pid);
@@ -325,26 +345,49 @@ export function devMockApiPlugin(): Plugin {
           const game = games.find((g) => g.id === Number(gameMatch[1]));
           if (!game) return sendJson(res, 404, { error: 'Game not found' });
           const body = await readBody(req);
+          if (Array.isArray(body.teams)) {
+            const updates = body.teams as Array<{ id: number; color?: TeamColor; name?: string; spoken_name?: string | null }>;
+            const nextColors = new Map(game.teams.map((team) => [team.id, team.color]));
+            const seenIds = new Set<number>();
+            for (const update of updates) {
+              if (!update || !Number.isInteger(update.id) || !nextColors.has(update.id) || seenIds.has(update.id)) {
+                return sendJson(res, 400, { error: 'Invalid team ID' });
+              }
+              seenIds.add(update.id);
+              if (update.color !== undefined) {
+                if (!isTeamColor(update.color)) return sendJson(res, 400, { error: 'Invalid team color' });
+                nextColors.set(update.id, update.color);
+              }
+              const color = nextColors.get(update.id);
+              if (color && ((update.name !== undefined && update.name !== colorName(color)) || update.spoken_name != null)) {
+                return sendJson(res, 400, { error: 'Color teams cannot override their names' });
+              }
+              if (update.spoken_name != null && (typeof update.spoken_name !== 'string' || update.spoken_name.trim().length > 80)) {
+                return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
+              }
+            }
+            const colors = [...nextColors.values()].filter((color) => color !== null);
+            if (new Set(colors).size !== colors.length) return sendJson(res, 400, { error: 'Teams must have distinct colors' });
+            for (const update of updates) {
+              const target = game.teams.find((team) => team.id === update.id)!;
+              if (update.color !== undefined) {
+                target.color = update.color;
+                target.name = colorName(update.color);
+                target.spoken_name = null;
+              } else if (target.color === null) {
+                if (typeof update.name === 'string' && update.name.trim()) target.name = update.name.trim();
+                if (update.spoken_name !== undefined) {
+                  target.spoken_name = typeof update.spoken_name === 'string' ? update.spoken_name.trim() || null : null;
+                }
+              }
+            }
+          }
           if (typeof body.status === 'string') {
             game.status = body.status as MockGame['status'];
             if (game.status === 'completed') game.completed_at = new Date().toISOString();
           }
           if (body.tiebreaker_rule !== undefined) {
             game.tiebreaker_rule = body.tiebreaker_rule ? String(body.tiebreaker_rule) : null;
-          }
-          if (Array.isArray(body.teams)) {
-            for (const u of body.teams as Array<{ id: number; name?: string; spoken_name?: string | null }>) {
-              if (u.spoken_name != null && (typeof u.spoken_name !== 'string' || u.spoken_name.trim().length > 80)) {
-                return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
-              }
-            }
-            for (const u of body.teams as Array<{ id: number; name?: string; spoken_name?: string | null }>) {
-              const t = game.teams.find((x) => x.id === Number(u.id));
-              if (t && typeof u.name === 'string' && u.name.trim()) t.name = u.name.trim();
-              if (t && u.spoken_name !== undefined) {
-                t.spoken_name = typeof u.spoken_name === 'string' ? u.spoken_name.trim() || null : null;
-              }
-            }
           }
           return sendJson(res, 200, { game: hydrateGame(game) });
         }

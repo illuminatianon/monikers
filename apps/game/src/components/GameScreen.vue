@@ -6,6 +6,13 @@ import {
   type FullGame,
   type GameTeam,
 } from '@/types/game';
+import {
+  TEAM_COLOR_IDS,
+  TEAM_PALETTE,
+  selectTeamColor,
+  teamColorStyles,
+  type TeamColor,
+} from '@/types/teamColors';
 import { useAudio } from '@/composables/useAudio';
 import { useTts } from '@/composables/useTts';
 import AppIcon from './AppIcon.vue';
@@ -22,6 +29,7 @@ const emit = defineEmits<{
   (e: 'undo-last-turn'): void;
   (e: 'end-game', status: 'completed' | 'abandoned'): void;
   (e: 'rename-teams', teams: Array<{ id: number; name: string; spoken_name: string | null }>): void;
+  (e: 'change-team-colors', teams: Array<{ id: number; color: TeamColor }>): void;
 }>();
 
 const audio = useAudio();
@@ -40,14 +48,17 @@ const menuOpen = ref(false);
 const resetConfirm = ref(false);
 let resetConfirmTimer: number | null = null;
 const abandonConfirm = ref(false);
-const renameModalOpen = ref(false);
+const teamModalOpen = ref(false);
 const rename0 = ref('');
 const rename1 = ref('');
 const renameSpoken0 = ref('');
 const renameSpoken1 = ref('');
+const draftColors = ref<readonly [TeamColor, TeamColor]>(['red', 'blue']);
 
 const team0 = computed(() => props.game.teams.find((t) => t.team_index === 0) ?? props.game.teams[0]);
 const team1 = computed(() => props.game.teams.find((t) => t.team_index === 1) ?? props.game.teams[1]);
+const colorGame = computed(() => Boolean(team0.value?.color && team1.value?.color));
+const draftStyles = computed(() => teamColorStyles(draftColors.value[0], draftColors.value[1]));
 
 const turnContext = computed(() => getCurrentAndNextClueGivers(props.game));
 const activeTeam = computed(() => turnContext.value.activeTeam);
@@ -194,13 +205,21 @@ watch(
   },
 );
 
-function openRenameModal() {
+function openTeamEditor() {
   menuOpen.value = false;
-  rename0.value = team0.value?.name ?? '';
-  rename1.value = team1.value?.name ?? '';
-  renameSpoken0.value = team0.value?.spoken_name ?? '';
-  renameSpoken1.value = team1.value?.spoken_name ?? '';
-  renameModalOpen.value = true;
+  if (team0.value?.color && team1.value?.color) {
+    draftColors.value = [team0.value.color, team1.value.color];
+  } else {
+    rename0.value = team0.value?.name ?? '';
+    rename1.value = team1.value?.name ?? '';
+    renameSpoken0.value = team0.value?.spoken_name ?? '';
+    renameSpoken1.value = team1.value?.spoken_name ?? '';
+  }
+  teamModalOpen.value = true;
+}
+
+function changeDraftColor(teamIndex: 0 | 1, next: TeamColor) {
+  draftColors.value = selectTeamColor(draftColors.value, teamIndex, next);
 }
 function editedTeamSpokenName(team: GameTeam, name: string, spoken: string): string | null {
   const normalized = spoken.trim();
@@ -212,15 +231,23 @@ function editedTeamSpokenName(team: GameTeam, name: string, spoken: string): str
 }
 
 
-function saveTeamNames() {
-  const n0 = rename0.value.trim();
-  const n1 = rename1.value.trim();
-  if (!n0 || !n1 || !team0.value || !team1.value) return;
-  emit('rename-teams', [
-    { id: team0.value.id, name: n0, spoken_name: editedTeamSpokenName(team0.value, n0, renameSpoken0.value) },
-    { id: team1.value.id, name: n1, spoken_name: editedTeamSpokenName(team1.value, n1, renameSpoken1.value) },
-  ]);
-  renameModalOpen.value = false;
+function saveTeamSettings() {
+  if (!team0.value || !team1.value) return;
+  if (colorGame.value) {
+    emit('change-team-colors', [
+      { id: team0.value.id, color: draftColors.value[0] },
+      { id: team1.value.id, color: draftColors.value[1] },
+    ]);
+  } else {
+    const n0 = rename0.value.trim();
+    const n1 = rename1.value.trim();
+    if (!n0 || !n1) return;
+    emit('rename-teams', [
+      { id: team0.value.id, name: n0, spoken_name: editedTeamSpokenName(team0.value, n0, renameSpoken0.value) },
+      { id: team1.value.id, name: n1, spoken_name: editedTeamSpokenName(team1.value, n1, renameSpoken1.value) },
+    ]);
+  }
+  teamModalOpen.value = false;
 }
 
 function handleUndo() {
@@ -315,7 +342,7 @@ onUnmounted(() => {
         </h1>
         <span
           v-if="tts.enabled.value"
-          class="text-xs font-semibold text-team-a inline-flex items-center gap-1"
+          class="text-xs font-semibold text-accent inline-flex items-center gap-1"
         >
           <AppIcon name="volume" :size="13" />
           <span>Voice</span>
@@ -530,7 +557,7 @@ onUnmounted(() => {
                 <AppIcon
                   :name="tts.enabled.value ? 'volume' : 'volume-off'"
                   :size="18"
-                  :class="tts.enabled.value ? 'text-team-a' : 'text-ink-muted'"
+                  :class="tts.enabled.value ? 'text-accent' : 'text-ink-muted'"
                 />
                 <div>
                   <p class="text-sm font-semibold">Voice Announcer (TTS)</p>
@@ -543,7 +570,7 @@ onUnmounted(() => {
                 class="text-xs font-bold px-2.5 py-1 rounded-full"
                 :class="
                   tts.enabled.value
-                    ? 'bg-team-a text-team-a-ink'
+                    ? 'bg-accent/15 text-ink'
                     : 'bg-ground text-ink-muted'
                 "
               >
@@ -551,14 +578,14 @@ onUnmounted(() => {
               </span>
             </button>
 
-            <!-- Rename Teams -->
+            <!-- Team Identity -->
             <button
               type="button"
               class="w-full px-4 py-3.5 rounded-xl bg-surface-raised text-left flex items-center gap-3 text-ink hover:bg-surface-hover transition-colors"
-              @click="openRenameModal"
+              @click="openTeamEditor"
             >
               <AppIcon name="edit" :size="18" class="text-ink-muted" />
-              <span class="text-sm font-semibold">Rename Teams</span>
+              <span class="text-sm font-semibold">{{ colorGame ? 'Change Team Colors' : 'Rename Teams' }}</span>
             </button>
 
             <!-- End / Abandon Game -->
@@ -603,22 +630,61 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <!-- Rename Teams Modal -->
+    <!-- Team Identity Modal -->
     <Teleport to="body">
       <div
-        v-if="renameModalOpen"
+        v-if="teamModalOpen"
         class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center px-5"
         role="dialog"
         aria-modal="true"
-        @click.self="renameModalOpen = false"
+        @click.self="teamModalOpen = false"
       >
         <form
           class="w-full max-w-[380px] max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-2xl bg-surface border border-hairline-strong p-5 space-y-4 shadow-2xl"
-          @submit.prevent="saveTeamNames"
+          :style="colorGame ? draftStyles : undefined"
+          @submit.prevent="saveTeamSettings"
         >
-          <h2 class="font-display text-lg font-bold text-ink">Rename Teams</h2>
+          <h2 class="font-display text-lg font-bold text-ink">
+            {{ colorGame ? 'Change Team Colors' : 'Rename Teams' }}
+          </h2>
 
-          <div class="space-y-3">
+          <div v-if="colorGame" class="space-y-3">
+            <div class="space-y-1.5">
+              <label for="game-team-color-0" class="block text-xs font-semibold text-team-a">Team 1 color</label>
+              <div class="flex items-center gap-3">
+                <span class="w-4 h-4 rounded-full shrink-0 bg-team-a" aria-hidden="true" />
+                <select
+                  id="game-team-color-0"
+                  :value="draftColors[0]"
+                  class="w-full h-11 px-3 rounded-xl bg-ground border border-team-a/40 text-sm font-semibold text-ink focus:border-team-a focus:outline-none"
+                  @change="changeDraftColor(0, ($event.target as HTMLSelectElement).value as TeamColor)"
+                >
+                  <option v-for="color in TEAM_COLOR_IDS" :key="color" :value="color" :disabled="color === draftColors[1]">
+                    {{ TEAM_PALETTE[color].label }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label for="game-team-color-1" class="block text-xs font-semibold text-team-b">Team 2 color</label>
+              <div class="flex items-center gap-3">
+                <span class="w-4 h-4 rounded-full shrink-0 bg-team-b" aria-hidden="true" />
+                <select
+                  id="game-team-color-1"
+                  :value="draftColors[1]"
+                  class="w-full h-11 px-3 rounded-xl bg-ground border border-team-b/40 text-sm font-semibold text-ink focus:border-team-b focus:outline-none"
+                  @change="changeDraftColor(1, ($event.target as HTMLSelectElement).value as TeamColor)"
+                >
+                  <option v-for="color in TEAM_COLOR_IDS" :key="color" :value="color" :disabled="color === draftColors[0]">
+                    {{ TEAM_PALETTE[color].label }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <p class="text-xs text-ink-muted">Each team needs a different color.</p>
+          </div>
+
+          <div v-else class="space-y-3">
             <div>
               <label for="rename-team-0" class="block text-xs font-semibold text-team-a mb-1">
                 Team 1
@@ -671,13 +737,13 @@ onUnmounted(() => {
             <button
               type="button"
               class="h-10 px-4 rounded-xl bg-surface-raised text-sm font-semibold text-ink-muted hover:text-ink"
-              @click="renameModalOpen = false"
+              @click="teamModalOpen = false"
             >
               Cancel
             </button>
             <button
               type="submit"
-              :disabled="!rename0.trim() || !rename1.trim()"
+              :disabled="!colorGame && (!rename0.trim() || !rename1.trim())"
               class="h-10 px-5 rounded-xl bg-accent hover:bg-accent-hover text-sm font-bold text-[#FFFBF5] disabled:opacity-40"
             >
               Save
