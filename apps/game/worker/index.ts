@@ -10,6 +10,14 @@ import type { Env } from './types';
 const VALID_SCORING_MODES = new Set(['card_value', 'one_per_card', 'casual']);
 const VALID_STATUSES = new Set(['active', 'completed', 'abandoned']);
 
+function normalizeSpokenName(value: string | null | undefined): string | null {
+  return value?.trim() || null;
+}
+
+function invalidSpokenName(value: unknown): boolean {
+  return value !== undefined && value !== null && (typeof value !== 'string' || value.trim().length > 80);
+}
+
 function json(data: unknown, status = 200, headers?: HeadersInit): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -67,13 +75,14 @@ async function handleAuth(request: Request, env: Env): Promise<Response> {
 async function handlePlayers(request: Request, env: Env): Promise<Response> {
   if (request.method === 'GET') {
     const result = await env.DB.prepare(
-      `SELECT id, name, is_regular, archived, created_at
+      `SELECT id, name, spoken_name, is_regular, archived, created_at
        FROM players
        WHERE archived = 0
        ORDER BY is_regular DESC, LOWER(name) ASC, name ASC`,
     ).all<{
       id: number;
       name: string;
+      spoken_name: string | null;
       is_regular: number;
       archived: number;
       created_at: string;
@@ -84,15 +93,19 @@ async function handlePlayers(request: Request, env: Env): Promise<Response> {
   }
 
   if (request.method === 'POST') {
-    const body = await readJson<{ name?: string; is_regular?: boolean }>(request);
+    const body = await readJson<{ name?: string; spoken_name?: string | null; is_regular?: boolean }>(request);
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const isRegular = body.is_regular ? 1 : 0;
 
     if (!name) return json({ error: 'Player name is required' }, 400);
     if (name.length > 40) return json({ error: 'Player name must be 40 characters or fewer' }, 400);
+    if (invalidSpokenName(body.spoken_name)) {
+      return json({ error: 'Spoken name must be 80 characters or fewer' }, 400);
+    }
+    const spokenName = normalizeSpokenName(body.spoken_name);
 
     const existing = await env.DB.prepare(
-      `SELECT id, name, is_regular, archived, created_at
+      `SELECT id, name, spoken_name, is_regular, archived, created_at
        FROM players
        WHERE LOWER(name) = LOWER(?1)
        LIMIT 1`,
@@ -101,6 +114,7 @@ async function handlePlayers(request: Request, env: Env): Promise<Response> {
       .first<{
         id: number;
         name: string;
+        spoken_name: string | null;
         is_regular: number;
         archived: number;
         created_at: string;
@@ -110,15 +124,16 @@ async function handlePlayers(request: Request, env: Env): Promise<Response> {
       if (existing.archived) {
         const restored = await env.DB.prepare(
           `UPDATE players
-           SET name = ?1, is_regular = ?2, archived = 0
-           WHERE id = ?3
-           RETURNING id, name, is_regular, archived, created_at`,
+           SET name = ?1, spoken_name = ?2, is_regular = ?3, archived = 0
+           WHERE id = ?4
+           RETURNING id, name, spoken_name, is_regular, archived, created_at`,
         )
-          .bind(name, isRegular, existing.id)
+          .bind(name, spokenName, isRegular, existing.id)
           .first<{
             id: number;
             name: string;
             is_regular: number;
+            spoken_name: string | null;
             archived: number;
             created_at: string;
           }>();
@@ -128,15 +143,16 @@ async function handlePlayers(request: Request, env: Env): Promise<Response> {
     }
 
     const inserted = await env.DB.prepare(
-      `INSERT INTO players (name, is_regular)
-       VALUES (?1, ?2)
-       RETURNING id, name, is_regular, archived, created_at`,
+      `INSERT INTO players (name, spoken_name, is_regular)
+       VALUES (?1, ?2, ?3)
+       RETURNING id, name, spoken_name, is_regular, archived, created_at`,
     )
-      .bind(name, isRegular)
+      .bind(name, spokenName, isRegular)
       .first<{
         id: number;
         name: string;
         is_regular: number;
+        spoken_name: string | null;
         archived: number;
         created_at: string;
       }>();
@@ -156,7 +172,7 @@ async function handlePlayerById(request: Request, env: Env, playerId: number): P
   }
 
   const existing = await env.DB.prepare(
-    `SELECT id, name, is_regular, archived, created_at
+    `SELECT id, name, spoken_name, is_regular, archived, created_at
      FROM players
      WHERE id = ?1
      LIMIT 1`,
@@ -165,6 +181,7 @@ async function handlePlayerById(request: Request, env: Env, playerId: number): P
     .first<{
       id: number;
       name: string;
+      spoken_name: string | null;
       is_regular: number;
       archived: number;
       created_at: string;
@@ -174,10 +191,16 @@ async function handlePlayerById(request: Request, env: Env, playerId: number): P
     return json({ error: 'Player not found' }, 404);
   }
 
-  const body = await readJson<{ name?: string; is_regular?: boolean; archived?: boolean }>(request);
+  const body = await readJson<{ name?: string; spoken_name?: string | null; is_regular?: boolean; archived?: boolean }>(request);
   const nextName = typeof body.name === 'string' ? body.name.trim() : existing.name;
   if (!nextName) return json({ error: 'Player name cannot be empty' }, 400);
-
+  if (nextName.length > 40) return json({ error: 'Player name must be 40 characters or fewer' }, 400);
+  if (invalidSpokenName(body.spoken_name)) {
+    return json({ error: 'Spoken name must be 80 characters or fewer' }, 400);
+  }
+  const nextSpokenName = body.spoken_name === undefined
+    ? existing.spoken_name
+    : normalizeSpokenName(body.spoken_name);
   const nextIsRegular =
     typeof body.is_regular === 'boolean' ? (body.is_regular ? 1 : 0) : existing.is_regular;
   const nextArchived =
@@ -186,14 +209,15 @@ async function handlePlayerById(request: Request, env: Env, playerId: number): P
   try {
     const updated = await env.DB.prepare(
       `UPDATE players
-       SET name = ?1, is_regular = ?2, archived = ?3
-       WHERE id = ?4
-       RETURNING id, name, is_regular, archived, created_at`,
+       SET name = ?1, spoken_name = ?2, is_regular = ?3, archived = ?4
+       WHERE id = ?5
+       RETURNING id, name, spoken_name, is_regular, archived, created_at`,
     )
-      .bind(nextName, nextIsRegular, nextArchived, playerId)
+      .bind(nextName, nextSpokenName, nextIsRegular, nextArchived, playerId)
       .first<{
         id: number;
         name: string;
+        spoken_name: string | null;
         is_regular: number;
         archived: number;
         created_at: string;
@@ -237,7 +261,7 @@ async function handleCreateGame(request: Request, env: Env): Promise<Response> {
 
   const body = await readJson<{
     scoring_mode?: string;
-    teams?: Array<{ name: string; player_ids: number[] }>;
+    teams?: Array<{ name: string; spoken_name?: string | null; player_ids: number[] }>;
   }>(request);
 
   const scoringMode =
@@ -254,6 +278,9 @@ async function handleCreateGame(request: Request, env: Env): Promise<Response> {
     const team = body.teams[i];
     if (!team || !Array.isArray(team.player_ids) || team.player_ids.length < 1) {
       return json({ error: `Team ${i + 1} must have at least 1 player` }, 400);
+    }
+    if (invalidSpokenName(team.spoken_name)) {
+      return json({ error: 'Spoken name must be 80 characters or fewer' }, 400);
     }
     for (const pid of team.player_ids) {
       const id = Number(pid);
@@ -288,11 +315,11 @@ async function handleCreateGame(request: Request, env: Env): Promise<Response> {
     const team = body.teams[teamIndex];
     const teamName = (team.name || `Team ${teamIndex + 1}`).trim() || `Team ${teamIndex + 1}`;
     const insertedTeam = await env.DB.prepare(
-      `INSERT INTO game_teams (game_id, team_index, name, next_player_pos)
-       VALUES (?1, ?2, ?3, 0)
+      `INSERT INTO game_teams (game_id, team_index, name, spoken_name, next_player_pos)
+       VALUES (?1, ?2, ?3, ?4, 0)
        RETURNING id`,
     )
-      .bind(gameId, teamIndex, teamName)
+      .bind(gameId, teamIndex, teamName, normalizeSpokenName(team.spoken_name))
       .first<{ id: number }>();
 
     if (!insertedTeam) {
@@ -344,7 +371,7 @@ async function handlePatchGame(request: Request, env: Env, gameId: number): Prom
   const body = await readJson<{
     status?: string;
     tiebreaker_rule?: string | null;
-    teams?: Array<{ id: number; name: string }>;
+    teams?: Array<{ id: number; name?: string; spoken_name?: string | null }>;
   }>(request);
 
   let nextStatus = existing.status;
@@ -379,15 +406,20 @@ async function handlePatchGame(request: Request, env: Env, gameId: number): Prom
 
   if (Array.isArray(body.teams)) {
     for (const teamUpdate of body.teams) {
+      if (invalidSpokenName(teamUpdate.spoken_name)) {
+        return json({ error: 'Spoken name must be 80 characters or fewer' }, 400);
+      }
       const teamId = Number(teamUpdate.id);
       const name = typeof teamUpdate.name === 'string' ? teamUpdate.name.trim() : '';
-      if (Number.isInteger(teamId) && teamId > 0 && name) {
+      if (Number.isInteger(teamId) && teamId > 0 && (name || teamUpdate.spoken_name !== undefined)) {
         stmts.push(
           env.DB.prepare(
             `UPDATE game_teams
-             SET name = ?1
-             WHERE id = ?2 AND game_id = ?3`,
-          ).bind(name, teamId, gameId),
+             SET name = COALESCE(?1, name),
+                 spoken_name = CASE WHEN ?2 THEN ?3 ELSE spoken_name END
+             WHERE id = ?4 AND game_id = ?5`,
+          ).bind(name || null, teamUpdate.spoken_name !== undefined ? 1 : 0,
+            normalizeSpokenName(teamUpdate.spoken_name), teamId, gameId),
         );
       }
     }

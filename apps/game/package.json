@@ -8,6 +8,7 @@
     "dev:worker": "wrangler dev",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "pnpm build && wrangler dev",
+    "test": "node --experimental-strip-types --test src/types/game.test.mjs scripts/mock-api-plugin.test.mjs",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply monikers-db --local",
     "db:migrate:preview": "wrangler d1 migrations apply monikers-db --remote --preview",

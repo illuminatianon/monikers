@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 interface MockPlayer {
   id: number;
   name: string;
+  spoken_name: string | null;
   is_regular: boolean;
   archived: boolean;
   created_at: string;
@@ -33,8 +34,9 @@ interface MockGame {
     id: number;
     team_index: number;
     name: string;
+    spoken_name: string | null;
     next_player_pos: number;
-    players: Array<{ id: number; player_id: number; name: string; turn_order: number }>;
+    players: Array<{ id: number; player_id: number; name: string; spoken_name: string | null; turn_order: number }>;
   }>;
   turns: MockTurn[];
 }
@@ -85,15 +87,28 @@ export function devMockApiPlugin(): Plugin {
   let nextTurnId = 1;
 
   const players: MockPlayer[] = [
-    { id: 1, name: 'Jordan', is_regular: true, archived: false, created_at: new Date().toISOString() },
-    { id: 2, name: 'Maya', is_regular: true, archived: false, created_at: new Date().toISOString() },
-    { id: 3, name: 'Sam', is_regular: true, archived: false, created_at: new Date().toISOString() },
-    { id: 4, name: 'Priya', is_regular: true, archived: false, created_at: new Date().toISOString() },
-    { id: 5, name: 'Devon', is_regular: false, archived: false, created_at: new Date().toISOString() },
-    { id: 6, name: 'Elena', is_regular: false, archived: false, created_at: new Date().toISOString() },
+    { id: 1, name: 'Jordan', spoken_name: null, is_regular: true, archived: false, created_at: new Date().toISOString() },
+    { id: 2, name: 'Maya', spoken_name: null, is_regular: true, archived: false, created_at: new Date().toISOString() },
+    { id: 3, name: 'Sam', spoken_name: null, is_regular: true, archived: false, created_at: new Date().toISOString() },
+    { id: 4, name: 'Priya', spoken_name: null, is_regular: true, archived: false, created_at: new Date().toISOString() },
+    { id: 5, name: 'Devon', spoken_name: null, is_regular: false, archived: false, created_at: new Date().toISOString() },
+    { id: 6, name: 'Elena', spoken_name: null, is_regular: false, archived: false, created_at: new Date().toISOString() },
   ];
 
   const games: MockGame[] = [];
+
+  function syncGamePlayers(player: MockPlayer) {
+    for (const game of games) {
+      for (const team of game.teams) {
+        for (const gamePlayer of team.players) {
+          if (gamePlayer.player_id === player.id) {
+            gamePlayer.name = player.name;
+            gamePlayer.spoken_name = player.spoken_name;
+          }
+        }
+      }
+    }
+  }
 
   return {
     name: 'monikers-dev-mock-api',
@@ -130,11 +145,27 @@ export function devMockApiPlugin(): Plugin {
           }
           if (method === 'POST') {
             const body = await readBody(req);
-            const name = String(body.name ?? '').trim();
-            if (!name) return sendJson(res, 400, { error: 'Name required' });
+            const name = typeof body.name === 'string' ? body.name.trim() : '';
+            if (!name) return sendJson(res, 400, { error: 'Player name is required' });
+            if (name.length > 40) return sendJson(res, 400, { error: 'Player name must be 40 characters or fewer' });
+            if (body.spoken_name != null && (typeof body.spoken_name !== 'string' || body.spoken_name.trim().length > 80)) {
+              return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
+            }
+            const spokenName = typeof body.spoken_name === 'string' ? body.spoken_name.trim() || null : null;
+            const existing = players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+            if (existing) {
+              if (!existing.archived) return sendJson(res, 409, { error: `"${existing.name}" is already on the roster` });
+              existing.name = name;
+              existing.spoken_name = spokenName;
+              existing.is_regular = Boolean(body.is_regular);
+              existing.archived = false;
+              syncGamePlayers(existing);
+              return sendJson(res, 201, { player: existing });
+            }
             const player: MockPlayer = {
               id: nextPlayerId++,
               name,
+              spoken_name: spokenName,
               is_regular: Boolean(body.is_regular),
               archived: false,
               created_at: new Date().toISOString(),
@@ -144,6 +175,30 @@ export function devMockApiPlugin(): Plugin {
           }
         }
 
+        const playerMatch = url.match(/^\/api\/players\/(\d+)$/);
+        if (playerMatch && method === 'PATCH') {
+          const player = players.find((p) => p.id === Number(playerMatch[1]));
+          if (!player) return sendJson(res, 404, { error: 'Player not found' });
+          const body = await readBody(req);
+          const name = typeof body.name === 'string' ? body.name.trim() : player.name;
+          if (!name) return sendJson(res, 400, { error: 'Player name cannot be empty' });
+          if (name.length > 40) return sendJson(res, 400, { error: 'Player name must be 40 characters or fewer' });
+          if (body.spoken_name != null && (typeof body.spoken_name !== 'string' || body.spoken_name.trim().length > 80)) {
+            return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
+          }
+          if (players.some((p) => p.id !== player.id && p.name.toLowerCase() === name.toLowerCase())) {
+            return sendJson(res, 409, { error: 'A player with that name already exists' });
+          }
+          player.name = name;
+          if (body.spoken_name !== undefined) {
+            player.spoken_name = typeof body.spoken_name === 'string' ? body.spoken_name.trim() || null : null;
+          }
+          if (typeof body.is_regular === 'boolean') player.is_regular = body.is_regular;
+          if (typeof body.archived === 'boolean') player.archived = body.archived;
+          syncGamePlayers(player);
+          return sendJson(res, 200, { player });
+        }
+
         if (url === '/api/games/active' && method === 'GET') {
           const active = [...games].reverse().find((g) => g.status === 'active');
           return sendJson(res, 200, { game: active ? hydrateGame(active) : null });
@@ -151,10 +206,28 @@ export function devMockApiPlugin(): Plugin {
 
         if (url === '/api/games' && method === 'POST') {
           const body = await readBody(req);
+          const rawTeams = body.teams as Array<{ name: string; spoken_name?: string | null; player_ids: number[] }>;
+          if (!Array.isArray(rawTeams) || rawTeams.length !== 2) {
+            return sendJson(res, 400, { error: 'Exactly two teams are required' });
+          }
+          const seen = new Set<number>();
+          for (const [idx, team] of rawTeams.entries()) {
+            if (!team || !Array.isArray(team.player_ids) || team.player_ids.length < 1) {
+              return sendJson(res, 400, { error: `Team ${idx + 1} must have at least 1 player` });
+            }
+            if (team.spoken_name != null && (typeof team.spoken_name !== 'string' || team.spoken_name.trim().length > 80)) {
+              return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
+            }
+            for (const pid of team.player_ids) {
+              const id = Number(pid);
+              if (!Number.isInteger(id) || id <= 0) return sendJson(res, 400, { error: 'Invalid player ID in team roster' });
+              if (seen.has(id)) return sendJson(res, 400, { error: 'A player cannot be on both teams' });
+              seen.add(id);
+            }
+          }
           for (const g of games) {
             if (g.status === 'active') g.status = 'abandoned';
           }
-          const rawTeams = (body.teams as Array<{ name: string; player_ids: number[] }>) ?? [];
           const gameId = nextGameId++;
           const game: MockGame = {
             id: gameId,
@@ -168,14 +241,19 @@ export function devMockApiPlugin(): Plugin {
             teams: rawTeams.map((t, idx) => ({
               id: gameId * 10 + idx,
               team_index: idx,
-              name: t.name,
+              name: (t.name || `Team ${idx + 1}`).trim() || `Team ${idx + 1}`,
+              spoken_name: typeof t.spoken_name === 'string' ? t.spoken_name.trim() || null : null,
               next_player_pos: 0,
-              players: t.player_ids.map((pid, order) => ({
-                id: order + 1,
-                player_id: pid,
-                name: players.find((p) => p.id === pid)?.name ?? `Player ${pid}`,
-                turn_order: order,
-              })),
+              players: t.player_ids.map((pid, order) => {
+                const player = players.find((p) => p.id === pid);
+                return {
+                  id: order + 1,
+                  player_id: pid,
+                  name: player?.name ?? `Player ${pid}`,
+                  spoken_name: player?.spoken_name ?? null,
+                  turn_order: order,
+                };
+              }),
             })),
             turns: [],
           };
@@ -255,9 +333,17 @@ export function devMockApiPlugin(): Plugin {
             game.tiebreaker_rule = body.tiebreaker_rule ? String(body.tiebreaker_rule) : null;
           }
           if (Array.isArray(body.teams)) {
-            for (const u of body.teams as Array<{ id: number; name: string }>) {
-              const t = game.teams.find((x) => x.id === u.id);
-              if (t && u.name.trim()) t.name = u.name.trim();
+            for (const u of body.teams as Array<{ id: number; name?: string; spoken_name?: string | null }>) {
+              if (u.spoken_name != null && (typeof u.spoken_name !== 'string' || u.spoken_name.trim().length > 80)) {
+                return sendJson(res, 400, { error: 'Spoken name must be 80 characters or fewer' });
+              }
+            }
+            for (const u of body.teams as Array<{ id: number; name?: string; spoken_name?: string | null }>) {
+              const t = game.teams.find((x) => x.id === Number(u.id));
+              if (t && typeof u.name === 'string' && u.name.trim()) t.name = u.name.trim();
+              if (t && u.spoken_name !== undefined) {
+                t.spoken_name = typeof u.spoken_name === 'string' ? u.spoken_name.trim() || null : null;
+              }
             }
           }
           return sendJson(res, 200, { game: hydrateGame(game) });

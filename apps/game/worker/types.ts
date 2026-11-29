@@ -8,6 +8,7 @@ export interface Env {
 export interface PlayerDto {
   id: number;
   name: string;
+  spoken_name: string | null;
   is_regular: boolean;
   archived: boolean;
   created_at: string;
@@ -17,6 +18,7 @@ export interface GamePlayerDto {
   id: number;
   player_id: number;
   name: string;
+  spoken_name: string | null;
   turn_order: number;
 }
 
@@ -24,6 +26,7 @@ export interface GameTeamDto {
   id: number;
   team_index: number;
   name: string;
+  spoken_name: string | null;
   next_player_pos: number;
   score: number;
   round_scores: Record<number, number>;

@@ -4,6 +4,7 @@ export type GameStatus = 'active' | 'completed' | 'abandoned';
 export interface Player {
   id: number;
   name: string;
+  spoken_name: string | null;
   is_regular: boolean;
   archived: boolean;
   created_at: string;
@@ -13,6 +14,7 @@ export interface GamePlayer {
   id: number;
   player_id: number;
   name: string;
+  spoken_name: string | null;
   turn_order: number;
 }
 
@@ -20,10 +22,20 @@ export interface GameTeam {
   id: number;
   team_index: number;
   name: string;
+  spoken_name: string | null;
   next_player_pos: number;
   score: number;
   round_scores: Record<number, number>;
   players: GamePlayer[];
+}
+type SpokenName = { name: string; spoken_name?: string | null };
+
+export function resolveSpokenPlayerName(player: SpokenName): string {
+  return player.spoken_name?.trim() || player.name;
+}
+
+export function resolveSpokenTeamName(team: SpokenName): string {
+  return team.spoken_name?.trim() || team.name;
 }
 
 export interface Turn {

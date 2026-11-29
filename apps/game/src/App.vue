@@ -116,10 +116,10 @@ async function handlePasscodeSubmit(passcode: string) {
   }
 }
 
-async function handleAddPlayer(payload: { name: string; is_regular: boolean }) {
+async function handleAddPlayer(payload: { name: string; spoken_name: string | null; is_regular: boolean }) {
   setupError.value = null;
   try {
-    const created = await api.createPlayer(payload.name, payload.is_regular);
+    const created = await api.createPlayer(payload.name, payload.is_regular, payload.spoken_name);
     players.value = [...players.value.filter((p) => p.id !== created.id), created].sort(
       (a, b) => Number(b.is_regular) - Number(a.is_regular) || a.name.localeCompare(b.name),
     );
@@ -128,10 +128,34 @@ async function handleAddPlayer(payload: { name: string; is_regular: boolean }) {
     setupError.value = handleApiError(err, 'Could not add player');
   }
 }
+async function handleEditPlayer(payload: { id: number; name: string; spoken_name: string | null; is_regular: boolean }) {
+  setupError.value = null;
+  try {
+    const updated = await api.updatePlayer(payload.id, payload);
+    players.value = players.value.map((player) => player.id === updated.id ? updated : player).sort(
+      (a, b) => Number(b.is_regular) - Number(a.is_regular) || a.name.localeCompare(b.name),
+    );
+    if (activeGame.value) {
+      activeGame.value = {
+        ...activeGame.value,
+        teams: activeGame.value.teams.map((team) => ({
+          ...team,
+          players: team.players.map((player) => player.player_id === updated.id
+            ? { ...player, name: updated.name, spoken_name: updated.spoken_name } : player),
+        })),
+      };
+    }
+    setupRef.value?.finishEditingPlayer();
+  } catch (err) {
+    setupRef.value?.finishSavingPlayer();
+    setupError.value = handleApiError(err, 'Could not save player');
+  }
+}
+
 
 async function handleStartGame(payload: {
   scoring_mode: ScoringMode;
-  teams: Array<{ name: string; player_ids: number[] }>;
+  teams: Array<{ name: string; spoken_name: string | null; player_ids: number[] }>;
 }) {
   startingGame.value = true;
   setupError.value = null;
@@ -197,12 +221,12 @@ async function handleConfirmTurn(payload: { points_scored: number; ended_round: 
         tts.announceRound(
           roundDef.number,
           roundDef.title,
-          nextCtx.activeTeam.name,
-          nextCtx.currentPlayer.name,
+          nextCtx.activeTeam,
+          nextCtx.currentPlayer,
         );
       }
     } else if (nextCtx.currentPlayer) {
-      tts.announceTurn(nextCtx.activeTeam.name, nextCtx.currentPlayer.name);
+      tts.announceTurn(nextCtx.activeTeam, nextCtx.currentPlayer);
     }
   } catch (err) {
     scoreSheetError.value = handleApiError(err, 'Could not save turn');
@@ -224,8 +248,8 @@ async function handleStartTiebreaker(rule: string) {
       tts.announceRound(
         updated.current_round,
         'Tiebreaker',
-        nextCtx.activeTeam.name,
-        nextCtx.currentPlayer.name,
+        nextCtx.activeTeam,
+        nextCtx.currentPlayer,
       );
     }
   } catch (err) {
@@ -290,7 +314,7 @@ async function handleEndGame(status: 'completed' | 'abandoned') {
   }
 }
 
-async function handleRenameTeams(teams: Array<{ id: number; name: string }>) {
+async function handleRenameTeams(teams: Array<{ id: number; name: string; spoken_name: string | null }>) {
   if (!activeGame.value) return;
   try {
     const updated = await api.updateGame(activeGame.value.id, { teams });
@@ -342,6 +366,7 @@ function handlePlayAgain() {
       :error="setupError"
       @resume-game="handleResumeGame"
       @add-player="handleAddPlayer"
+      @edit-player="handleEditPlayer"
       @start-game="handleStartGame"
     />
 

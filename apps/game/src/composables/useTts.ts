@@ -1,4 +1,10 @@
 import { ref } from 'vue';
+import {
+  resolveSpokenPlayerName,
+  resolveSpokenTeamName,
+  type GamePlayer,
+  type GameTeam,
+} from '@/types/game';
 
 const STORAGE_KEY = 'monikers_tts_enabled';
 
@@ -45,17 +51,17 @@ export function useTts() {
     }
   }
 
-  function announceTurn(teamName: string, playerName: string) {
-    speak(`${teamName}, ${playerName} is up.`);
+  function announceTurn(team: GameTeam, player: GamePlayer) {
+    speak(`${resolveSpokenTeamName(team)}, ${resolveSpokenPlayerName(player)} is up.`);
   }
 
   function announceRound(
     roundNumber: number,
     roundTitle: string,
-    teamName: string,
-    playerName: string,
+    team: GameTeam,
+    player: GamePlayer,
   ) {
-    speak(`Round ${roundNumber}: ${roundTitle}. ${teamName} goes first, ${playerName} is up.`);
+    speak(`Round ${roundNumber}: ${roundTitle}. ${resolveSpokenTeamName(team)} goes first, ${resolveSpokenPlayerName(player)} is up.`);
   }
 
   return {

@@ -16,7 +16,7 @@ Requires Node.js 20.19+ and pnpm 11. Run `pnpm install --frozen-lockfile` at the
 | `pnpm dev:worker` | Game Worker with local D1 (separate terminal) |
 | `MOCK_API=1 pnpm dev` | Game with in-memory API (passcode `monikers`) |
 | `pnpm dev:lab` | Lab Vite on :5174 and local Node API on :3001 |
-| `pnpm test` | Existing lab and shared announcer tests |
+| `pnpm test` | Game spoken-name helpers, lab and shared announcer tests |
 | `pnpm typecheck` | Game Vue and Worker checks |
 | `pnpm build` | Production game only, output `apps/game/dist/` |
 | `pnpm build:lab` | Lab frontend only, output `apps/announcer-lab/dist/` |
@@ -26,3 +26,5 @@ Requires Node.js 20.19+ and pnpm 11. Run `pnpm install --frozen-lockfile` at the
 Copy `apps/game/.dev.vars.example` to `apps/game/.dev.vars` for the local Worker; configure `APP_PASSCODE` and `COOKIE_SECRET`. For the lab set `OPENROUTER_API_KEY` in the local server environment or enter it in the UI. Do not expose the lab API publicly. Existing lab session exports and generated audio remain at `apps/announcer-lab/data/sessions/`, auditions at `data/auditions/`; both directories and credentials are gitignored. Back them up privately before cloning to a new machine. The standalone `../monikers-lab/` is retained as the migration source, not used by the workspace.
 
 `apps/game/wrangler.jsonc` preserves the deployed Worker name, compatibility date, D1 database IDs/migration directory and static asset settings, relative to `apps/game/`. Only `pnpm deploy` invokes the production deploy. If adding automated deployments, scope triggers to `apps/game/**` and any packages actually imported by the game (plus production build configuration and root lockfile changes that affect game dependencies); exclude lab-only changes. Run `pnpm --filter @monikers/game exec wrangler deploy --dry-run --outdir <temporary-directory>` to validate a release without uploading it.
+
+Player roster entries have independent display names and optional spoken names; leave the spoken field blank to use the display name. Editing a roster entry preserves its player ID and game associations. Game teams have the same override: automatically generated initial-based names speak as “Team One” and “Team Two”, while custom team names speak as entered unless overridden. Browser speech uses these resolved names; the production game does not use the experimental AI announcer.

@@ -4,6 +4,7 @@ import {
   getCurrentAndNextClueGivers,
   getRoundInfo,
   type FullGame,
+  type GameTeam,
 } from '@/types/game';
 import { useAudio } from '@/composables/useAudio';
 import { useTts } from '@/composables/useTts';
@@ -20,7 +21,7 @@ const emit = defineEmits<{
   (e: 'open-score-sheet', payload: { endedRound: boolean }): void;
   (e: 'undo-last-turn'): void;
   (e: 'end-game', status: 'completed' | 'abandoned'): void;
-  (e: 'rename-teams', teams: Array<{ id: number; name: string }>): void;
+  (e: 'rename-teams', teams: Array<{ id: number; name: string; spoken_name: string | null }>): void;
 }>();
 
 const audio = useAudio();
@@ -42,6 +43,8 @@ const abandonConfirm = ref(false);
 const renameModalOpen = ref(false);
 const rename0 = ref('');
 const rename1 = ref('');
+const renameSpoken0 = ref('');
+const renameSpoken1 = ref('');
 
 const team0 = computed(() => props.game.teams.find((t) => t.team_index === 0) ?? props.game.teams[0]);
 const team1 = computed(() => props.game.teams.find((t) => t.team_index === 1) ?? props.game.teams[1]);
@@ -195,16 +198,27 @@ function openRenameModal() {
   menuOpen.value = false;
   rename0.value = team0.value?.name ?? '';
   rename1.value = team1.value?.name ?? '';
+  renameSpoken0.value = team0.value?.spoken_name ?? '';
+  renameSpoken1.value = team1.value?.spoken_name ?? '';
   renameModalOpen.value = true;
 }
+function editedTeamSpokenName(team: GameTeam, name: string, spoken: string): string | null {
+  const normalized = spoken.trim();
+  const generatedDefault = team.team_index === 0 ? 'Team One' : 'Team Two';
+  if (name !== team.name && normalized === team.spoken_name && normalized === generatedDefault) {
+    return null;
+  }
+  return normalized || null;
+}
+
 
 function saveTeamNames() {
   const n0 = rename0.value.trim();
   const n1 = rename1.value.trim();
   if (!n0 || !n1 || !team0.value || !team1.value) return;
   emit('rename-teams', [
-    { id: team0.value.id, name: n0 },
-    { id: team1.value.id, name: n1 },
+    { id: team0.value.id, name: n0, spoken_name: editedTeamSpokenName(team0.value, n0, renameSpoken0.value) },
+    { id: team1.value.id, name: n1, spoken_name: editedTeamSpokenName(team1.value, n1, renameSpoken1.value) },
   ]);
   renameModalOpen.value = false;
 }
@@ -599,7 +613,7 @@ onUnmounted(() => {
         @click.self="renameModalOpen = false"
       >
         <form
-          class="w-full max-w-[380px] rounded-2xl bg-surface border border-hairline-strong p-5 space-y-4 shadow-2xl"
+          class="w-full max-w-[380px] max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-2xl bg-surface border border-hairline-strong p-5 space-y-4 shadow-2xl"
           @submit.prevent="saveTeamNames"
         >
           <h2 class="font-display text-lg font-bold text-ink">Rename Teams</h2>
@@ -616,6 +630,17 @@ onUnmounted(() => {
                 maxlength="24"
                 class="w-full h-11 px-3.5 rounded-xl bg-ground border border-hairline-strong text-sm font-semibold text-ink focus:border-team-a focus:outline-none"
               />
+              <label for="rename-team-spoken-0" class="block text-xs font-semibold text-team-a mb-1 mt-2">
+                Spoken name / pronunciation
+              </label>
+              <input
+                id="rename-team-spoken-0"
+                v-model="renameSpoken0"
+                type="text"
+                maxlength="80"
+                placeholder="Uses the team name when blank"
+                class="w-full h-11 px-3.5 rounded-xl bg-ground border border-hairline-strong text-sm text-ink focus:border-team-a focus:outline-none"
+              />
             </div>
             <div>
               <label for="rename-team-1" class="block text-xs font-semibold text-team-b mb-1">
@@ -627,6 +652,17 @@ onUnmounted(() => {
                 type="text"
                 maxlength="24"
                 class="w-full h-11 px-3.5 rounded-xl bg-ground border border-hairline-strong text-sm font-semibold text-ink focus:border-team-b focus:outline-none"
+              />
+              <label for="rename-team-spoken-1" class="block text-xs font-semibold text-team-b mb-1 mt-2">
+                Spoken name / pronunciation
+              </label>
+              <input
+                id="rename-team-spoken-1"
+                v-model="renameSpoken1"
+                type="text"
+                maxlength="80"
+                placeholder="Uses the team name when blank"
+                class="w-full h-11 px-3.5 rounded-xl bg-ground border border-hairline-strong text-sm text-ink focus:border-team-b focus:outline-none"
               />
             </div>
           </div>

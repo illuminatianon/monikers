@@ -67,17 +67,17 @@ export function useApi() {
     return data.players;
   }
 
-  async function createPlayer(name: string, is_regular: boolean): Promise<Player> {
+  async function createPlayer(name: string, is_regular: boolean, spoken_name: string | null): Promise<Player> {
     const data = await request<{ player: Player }>('/api/players', {
       method: 'POST',
-      body: JSON.stringify({ name, is_regular }),
+      body: JSON.stringify({ name, spoken_name, is_regular }),
     });
     return data.player;
   }
 
   async function updatePlayer(
     id: number,
-    patch: { name?: string; is_regular?: boolean; archived?: boolean },
+    patch: { name?: string; spoken_name?: string | null; is_regular?: boolean; archived?: boolean },
   ): Promise<Player> {
     const data = await request<{ player: Player }>(`/api/players/${id}`, {
       method: 'PATCH',
@@ -93,7 +93,7 @@ export function useApi() {
 
   async function createGame(payload: {
     scoring_mode: ScoringMode;
-    teams: Array<{ name: string; player_ids: number[] }>;
+    teams: Array<{ name: string; spoken_name: string | null; player_ids: number[] }>;
   }): Promise<FullGame> {
     const data = await request<{ game: FullGame }>('/api/games', {
       method: 'POST',
@@ -131,7 +131,7 @@ export function useApi() {
     patch: {
       status?: 'active' | 'completed' | 'abandoned';
       tiebreaker_rule?: string | null;
-      teams?: Array<{ id: number; name: string }>;
+      teams?: Array<{ id: number; name: string; spoken_name?: string | null }>;
     },
   ): Promise<FullGame> {
     const data = await request<{ game: FullGame }>(`/api/games/${gameId}`, {

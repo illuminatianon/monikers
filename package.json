@@ -12,7 +12,7 @@
     "build:lab": "pnpm --filter @monikers/announcer-lab build",
     "preview": "pnpm --filter @monikers/game preview",
     "typecheck": "pnpm --filter @monikers/game typecheck",
-    "test": "pnpm --filter @monikers/announcer --filter @monikers/announcer-lab test",
+    "test": "pnpm --filter @monikers/game --filter @monikers/announcer --filter @monikers/announcer-lab test",
     "db:migrate:local": "pnpm --filter @monikers/game db:migrate:local",
     "db:migrate:preview": "pnpm --filter @monikers/game db:migrate:preview",
     "db:migrate:remote": "pnpm --filter @monikers/game db:migrate:remote",

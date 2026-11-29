@@ -21,12 +21,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'resume-game'): void;
-  (e: 'add-player', payload: { name: string; is_regular: boolean }): void;
+  (e: 'add-player', payload: { name: string; spoken_name: string | null; is_regular: boolean }): void;
+  (e: 'edit-player', payload: { id: number; name: string; spoken_name: string | null; is_regular: boolean }): void;
   (
     e: 'start-game',
     payload: {
       scoring_mode: ScoringMode;
-      teams: Array<{ name: string; player_ids: number[] }>;
+      teams: Array<{ name: string; spoken_name: string | null; player_ids: number[] }>;
     },
   ): void;
 }>();
@@ -37,13 +38,20 @@ const team1Ids = ref<number[]>([]);
 
 const team0CustomName = ref<string | null>(null);
 const team1CustomName = ref<string | null>(null);
+const team0SpokenName = ref('');
+const team1SpokenName = ref('');
 const editingTeamIndex = ref<0 | 1 | null>(null);
 const editingTeamDraft = ref('');
 
 const newPlayerName = ref('');
+const newPlayerSpokenName = ref('');
 const newPlayerRegular = ref(false);
-const addingPlayer = ref(false);
 
+const editingPlayerId = ref<number | null>(null);
+const editingPlayerName = ref('');
+const editingPlayerSpokenName = ref('');
+const editingPlayerRegular = ref(false);
+const savingPlayer = ref(false);
 const scoringMode = ref<ScoringMode>('card_value');
 const settingsOpen = ref(false);
 
@@ -189,10 +197,43 @@ function commitTeamName(teamIndex: 0 | 1) {
 
 function handleAddPlayer() {
   const trimmed = newPlayerName.value.trim();
-  if (!trimmed || addingPlayer.value) return;
-  emit('add-player', { name: trimmed, is_regular: newPlayerRegular.value });
+  if (!trimmed) return;
+  emit('add-player', { name: trimmed, spoken_name: newPlayerSpokenName.value.trim() || null, is_regular: newPlayerRegular.value });
   newPlayerName.value = '';
+  newPlayerSpokenName.value = '';
   newPlayerRegular.value = false;
+}
+
+function startEditingPlayer(player: Player) {
+  editingPlayerId.value = player.id;
+  editingPlayerName.value = player.name;
+  editingPlayerSpokenName.value = player.spoken_name ?? '';
+  editingPlayerRegular.value = player.is_regular;
+}
+function chooseEditingPlayer(id: number) {
+  const player = props.players.find((candidate) => candidate.id === id);
+  if (player) startEditingPlayer(player);
+}
+
+
+function submitPlayerEdit() {
+  if (editingPlayerId.value === null || !editingPlayerName.value.trim() || savingPlayer.value) return;
+  savingPlayer.value = true;
+  emit('edit-player', {
+    id: editingPlayerId.value,
+    name: editingPlayerName.value.trim(),
+    spoken_name: editingPlayerSpokenName.value.trim() || null,
+    is_regular: editingPlayerRegular.value,
+  });
+}
+
+function finishEditingPlayer() {
+  savingPlayer.value = false;
+  editingPlayerId.value = null;
+}
+
+function finishSavingPlayer() {
+  savingPlayer.value = false;
 }
 
 function selectPlayerById(id: number) {
@@ -202,15 +243,15 @@ function selectPlayerById(id: number) {
   }
 }
 
-defineExpose({ selectPlayerById });
+defineExpose({ selectPlayerById, finishEditingPlayer, finishSavingPlayer });
 
 function handleStartGame() {
   if (!canStart.value) return;
   emit('start-game', {
     scoring_mode: scoringMode.value,
     teams: [
-      { name: team0Name.value, player_ids: [...team0Ids.value] },
-      { name: team1Name.value, player_ids: [...team1Ids.value] },
+      { name: team0Name.value, spoken_name: team0SpokenName.value.trim() || (team0CustomName.value ? null : 'Team One'), player_ids: [...team0Ids.value] },
+      { name: team1Name.value, spoken_name: team1SpokenName.value.trim() || (team1CustomName.value ? null : 'Team Two'), player_ids: [...team1Ids.value] },
     ],
   });
 }
@@ -269,17 +310,28 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
       <section class="space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-semibold text-ink">Who's playing tonight?</h2>
-          <button
-            v-if="selectedIds.length > 0"
-            type="button"
-            class="text-xs font-medium text-ink-muted hover:text-ink transition-colors"
-            @click="
-              selectedIds = [];
-              syncTeamsWithSelection([]);
-            "
-          >
-            Clear
-          </button>
+          <div class="flex items-center gap-3">
+            <button
+              v-if="players.length > 0"
+              type="button"
+              class="min-h-11 px-2 -mr-2 text-xs font-medium text-ink-muted hover:text-ink transition-colors"
+              :aria-expanded="editingPlayerId !== null"
+              @click="editingPlayerId === null ? startEditingPlayer(players[0]) : finishEditingPlayer()"
+            >
+              {{ editingPlayerId === null ? 'Edit roster' : 'Done editing' }}
+            </button>
+            <button
+              v-if="selectedIds.length > 0"
+              type="button"
+              class="min-h-11 px-2 -mr-2 text-xs font-medium text-ink-muted hover:text-ink transition-colors"
+              @click="
+                selectedIds = [];
+                syncTeamsWithSelection([]);
+              "
+            >
+              Clear
+            </button>
+          </div>
         </div>
 
         <!-- Loading Skeleton -->
@@ -323,37 +375,108 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
             <span>{{ player.name }}</span>
           </button>
         </div>
-
-        <!-- Inline Add Player -->
-        <form class="flex items-center gap-2 pt-1" @submit.prevent="handleAddPlayer">
-          <div class="relative flex-1">
+        <form
+          v-if="editingPlayerId !== null"
+          class="bg-surface border border-hairline rounded-2xl p-4 space-y-3"
+          @submit.prevent="submitPlayerEdit"
+        >
+          <h3 class="text-sm font-semibold text-ink">Edit player</h3>
+          <label class="block text-xs font-semibold text-ink-muted space-y-1.5">
+            <span>Player</span>
+            <select
+              :value="editingPlayerId"
+              :disabled="savingPlayer"
+              class="w-full h-11 px-3 rounded-xl bg-ground border border-hairline-strong text-sm text-ink focus:border-accent focus:outline-none"
+              @change="chooseEditingPlayer(Number(($event.target as HTMLSelectElement).value))"
+            >
+              <option v-for="player in players" :key="player.id" :value="player.id">{{ player.name }}</option>
+            </select>
+          </label>
+          <label class="block text-xs font-semibold text-ink-muted space-y-1.5">
+            <span>Display name</span>
             <input
-              v-model="newPlayerName"
+              v-model="editingPlayerName"
               type="text"
               maxlength="40"
-              placeholder="Add player..."
-              aria-label="New player name"
-              class="w-full h-11 pl-3.5 pr-10 rounded-xl bg-surface border border-hairline text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none transition-colors"
+              required
+              class="w-full h-11 px-3 rounded-xl bg-ground border border-hairline-strong text-sm text-ink focus:border-accent focus:outline-none"
             />
+          </label>
+          <label class="block text-xs font-semibold text-ink-muted space-y-1.5">
+            <span>Spoken name / pronunciation</span>
+            <input
+              v-model="editingPlayerSpokenName"
+              type="text"
+              maxlength="80"
+              class="w-full h-11 px-3 rounded-xl bg-ground border border-hairline-strong text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <p class="text-xs text-ink-muted">Leave blank to use the normal display name.</p>
+          <label class="flex items-center gap-2.5 text-sm text-ink">
+            <input v-model="editingPlayerRegular" type="checkbox" class="accent-team-a w-4 h-4" />
+            Regular player
+          </label>
+          <div class="flex justify-end gap-2">
             <button
               type="button"
-              :aria-pressed="newPlayerRegular"
-              :title="newPlayerRegular ? 'Saving as regular' : 'Save as regular'"
-              class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
-              :class="newPlayerRegular ? 'text-team-a bg-team-a/15' : 'text-ink-subtle hover:text-ink-muted'"
-              @click="newPlayerRegular = !newPlayerRegular"
+              class="h-10 px-4 rounded-xl text-sm font-semibold text-ink-muted hover:text-ink"
+              @click="finishEditingPlayer"
             >
-              <AppIcon :name="newPlayerRegular ? 'star-filled' : 'star'" :size="16" />
+              Cancel
+            </button>
+            <button
+              type="submit"
+              :disabled="!editingPlayerName.trim() || savingPlayer"
+              class="h-10 px-4 rounded-xl bg-accent text-[#FFFBF5] text-sm font-semibold disabled:opacity-40"
+            >
+              {{ savingPlayer ? 'Saving...' : 'Save player' }}
             </button>
           </div>
-          <button
-            type="submit"
-            :disabled="!newPlayerName.trim()"
-            class="h-11 px-4 rounded-xl bg-surface-raised hover:bg-surface-hover border border-hairline-strong text-sm font-semibold text-ink inline-flex items-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-40"
-          >
-            <AppIcon name="plus" :size="16" />
-            <span>Add</span>
-          </button>
+        </form>
+
+
+        <!-- Inline Add Player -->
+        <form v-if="editingPlayerId === null" class="space-y-2 pt-1" @submit.prevent="handleAddPlayer">
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <input
+                v-model="newPlayerName"
+                type="text"
+                maxlength="40"
+                placeholder="Add player..."
+                aria-label="New player name"
+                class="w-full h-11 pl-3.5 pr-10 rounded-xl bg-surface border border-hairline text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none transition-colors"
+              />
+              <button
+                type="button"
+                :aria-pressed="newPlayerRegular"
+                :title="newPlayerRegular ? 'Saving as regular' : 'Save as regular'"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
+                :class="newPlayerRegular ? 'text-team-a bg-team-a/15' : 'text-ink-subtle hover:text-ink-muted'"
+                @click="newPlayerRegular = !newPlayerRegular"
+              >
+                <AppIcon :name="newPlayerRegular ? 'star-filled' : 'star'" :size="16" />
+              </button>
+            </div>
+            <button
+              type="submit"
+              :disabled="!newPlayerName.trim()"
+              class="h-11 px-4 rounded-xl bg-surface-raised hover:bg-surface-hover border border-hairline-strong text-sm font-semibold text-ink inline-flex items-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-40"
+            >
+              <AppIcon name="plus" :size="16" />
+              <span>Add</span>
+            </button>
+          </div>
+          <label class="block text-xs font-semibold text-ink-muted space-y-1.5">
+            <span>Spoken name / pronunciation</span>
+            <input
+              v-model="newPlayerSpokenName"
+              type="text"
+              maxlength="80"
+              class="w-full h-11 px-3.5 rounded-xl bg-surface border border-hairline text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <p class="text-xs text-ink-muted">Leave blank to use the normal display name.</p>
         </form>
       </section>
 
@@ -432,6 +555,17 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
               </button>
             </div>
 
+            <label class="block text-[11px] font-semibold leading-tight text-team-a">
+              Spoken name / pronunciation
+              <input
+                v-model="team0SpokenName"
+                type="text"
+                maxlength="80"
+                :placeholder="team0CustomName ? team0Name : 'Team One'"
+                class="block w-full min-w-0 h-10 mt-1.5 px-2.5 rounded-xl bg-ground/65 border border-team-a/25 text-sm font-medium text-ink placeholder:text-ink-muted focus:border-team-a focus:outline-none"
+              />
+            </label>
+
             <ul class="space-y-1.5">
               <li
                 v-for="(player, idx) in team0Players"
@@ -505,6 +639,17 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
               </button>
             </div>
 
+            <label class="block text-[11px] font-semibold leading-tight text-team-b">
+              Spoken name / pronunciation
+              <input
+                v-model="team1SpokenName"
+                type="text"
+                maxlength="80"
+                :placeholder="team1CustomName ? team1Name : 'Team Two'"
+                class="block w-full min-w-0 h-10 mt-1.5 px-2.5 rounded-xl bg-ground/65 border border-team-b/25 text-sm font-medium text-ink placeholder:text-ink-muted focus:border-team-b focus:outline-none"
+              />
+            </label>
+
             <ul class="space-y-1.5">
               <li
                 v-for="(player, idx) in team1Players"
@@ -546,6 +691,9 @@ const scoringOptions: Array<{ value: ScoringMode; label: string; desc: string }>
             </p>
           </div>
         </div>
+        <p class="text-xs text-ink-muted">
+          Blank uses Team One or Team Two for initials; custom team names speak as entered.
+        </p>
       </section>
 
       <!-- Collapsed Settings Drawer -->

@@ -3,6 +3,7 @@ import type { FullGameDto, GamePlayerDto, GameTeamDto, PlayerDto, TurnDto } from
 interface RawPlayerRow {
   id: number;
   name: string;
+  spoken_name: string | null;
   is_regular: number;
   archived: number;
   created_at: string;
@@ -23,6 +24,7 @@ interface RawTeamRow {
   id: number;
   team_index: number;
   name: string;
+  spoken_name: string | null;
   next_player_pos: number;
 }
 
@@ -32,6 +34,7 @@ interface RawGamePlayerRow {
   player_id: number;
   turn_order: number;
   name: string;
+  spoken_name: string | null;
 }
 
 interface RawTurnRow {
@@ -49,6 +52,7 @@ export function mapPlayerRow(row: RawPlayerRow): PlayerDto {
   return {
     id: Number(row.id),
     name: String(row.name),
+    spoken_name: row.spoken_name,
     is_regular: Boolean(row.is_regular),
     archived: Boolean(row.archived),
     created_at: String(row.created_at),
@@ -71,7 +75,7 @@ export async function fetchFullGame(db: D1Database, gameId: number): Promise<Ful
   const [teamResult, playerResult, turnResult] = await Promise.all([
     db
       .prepare(
-        `SELECT id, team_index, name, next_player_pos
+        `SELECT id, team_index, name, spoken_name, next_player_pos
          FROM game_teams
          WHERE game_id = ?1
          ORDER BY team_index ASC`,
@@ -80,7 +84,7 @@ export async function fetchFullGame(db: D1Database, gameId: number): Promise<Ful
       .all<RawTeamRow>(),
     db
       .prepare(
-        `SELECT gp.id, gp.team_id, gp.player_id, gp.turn_order, p.name
+        `SELECT gp.id, gp.team_id, gp.player_id, gp.turn_order, p.name, p.spoken_name
          FROM game_players gp
          JOIN players p ON p.id = gp.player_id
          WHERE gp.game_id = ?1
@@ -126,6 +130,7 @@ export async function fetchFullGame(db: D1Database, gameId: number): Promise<Ful
         id: Number(p.id),
         player_id: Number(p.player_id),
         name: String(p.name),
+        spoken_name: p.spoken_name,
         turn_order: Number(p.turn_order),
       }));
 
@@ -133,6 +138,7 @@ export async function fetchFullGame(db: D1Database, gameId: number): Promise<Ful
       id: teamId,
       team_index: Number(team.team_index),
       name: String(team.name),
+      spoken_name: team.spoken_name,
       next_player_pos: Number(team.next_player_pos),
       score,
       round_scores: roundScores,
