@@ -1,0 +1,31 @@
+{
+  "name": "@monikers/game",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "pnpm build && wrangler dev",
+    "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply monikers-db --local",
+    "db:migrate:preview": "wrangler d1 migrations apply monikers-db --remote --preview",
+    "db:migrate:remote": "wrangler d1 migrations apply monikers-db --remote",
+    "deploy": "pnpm build && wrangler deploy"
+  },
+  "dependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.0.0",
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/node": "^22.14.0",
+    "@vitejs/plugin-vue": "^5.2.3",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.6",
+    "vue-tsc": "^2.2.8",
+    "wrangler": "^4.14.0"
+  }
+}

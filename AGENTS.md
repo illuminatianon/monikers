@@ -1,65 +1,48 @@
 # Repository Guidelines
 
-## Project Overview
+## Workspace boundaries
 
-Monikers companion app: a mobile-first Vue interface for organizing teams, timing turns, recording scores, and resuming games. The production backend is a Cloudflare Worker with D1.
+- `apps/game/` is the production Vue + Cloudflare Worker + D1 application. Its frontend, Worker, migrations, Vite config, and Wrangler config are independent of the lab.
+- `apps/announcer-lab/` is a local React/Vite + Node API experiment harness. Its `data/personas/`, `data/scenarios/`, and `data/modifiers.json` are editable local fixtures. Sessions, auditions, and MP3s under `data/` are private and gitignored; never commit credentials or exports.
+- `packages/announcer/` contains experimental shared announcer mechanics imported by the lab with `workspace:*`. It uses web APIs and must remain importable in Node and Cloudflare Workers; filesystem, environment, storage, HTTP routing, playback, and lab diagnostics belong to the consumer. The game does not import this package yet.
+- Do not couple the lab UI, styles, dependencies, or experimental session format to the game. Keep announcer prompts and archived sessions unchanged unless the task explicitly asks to alter behavior.
 
-## Architecture & Data Flow
+## Game architecture
 
-- `src/main.ts` mounts `src/App.vue`. `App.vue` owns the auth → setup → game → game-over screen flow, active/completed game snapshots, API mutations, loading/errors, and toasts. Screens communicate through typed props and emitted events; there is no router or global store.
-- `src/composables/useApi.ts` sends same-origin `/api/*` JSON requests with cookies and throws `ApiError` on failure. `App.vue` returns to the passcode screen on HTTP 401; after authentication it loads players and the active game concurrently.
-- `worker/index.ts` dispatches API requests and serves non-API paths via `env.ASSETS.fetch`. `worker/auth.ts` handles the shared passcode and signed HttpOnly session cookie. `worker/db.ts` derives the game DTO and scores from D1 turns; `migrations/0001_init.sql` defines players, games, teams, ordered rosters, and turns.
-- `src/types/game.ts` defines frontend game types and pure round/rotation/display helpers. `SetupScreen.vue` owns transient roster choices; `GameScreen.vue` owns the client-only 60-second timer; `ScoreSheet.vue` captures turn points; `App.vue` persists completed turns and handles next-screen selection. Timer phase/remaining time do not persist across reloads; completed turns and game progress do.
-- Keep API payloads and DTOs aligned across `src/types/game.ts`, `src/composables/useApi.ts`, `worker/index.ts`, and the active mock. A game takes `scoring_mode` and `teams: [{ name, player_ids }]`; a turn takes `round_number`, `team_id`, `player_id`, `points_scored`, and `ended_round`. Team and player IDs are different identifiers.
+- `apps/game/src/App.vue` owns auth → setup → game → game-over, API mutations, and toasts; screens communicate via typed props/events. `src/types/game.ts` owns round and rotation helpers.
+- `apps/game/worker/index.ts` dispatches API requests and serves static assets via `env.ASSETS.fetch`; `worker/auth.ts` owns signed sessions and `worker/db.ts` derives scores from D1 turns. `migrations/0001_init.sql` defines the database.
+- Keep game payloads aligned between `src/types/game.ts`, `src/composables/useApi.ts`, `worker/index.ts`, and `scripts/mock-api-plugin.ts`. Preserve HTTP 401 returning to passcode and derive scores from persisted turns.
+- Timer phase is client-only. Do not assume creation is atomic across D1 statements or that the Worker verifies posted turns against current rotation.
+- Follow `.editorconfig` and `apps/game/DESIGN.md`; game audio has a synthesized fallback.
 
-## Key Directories
-
-- `src/components/`: screen and gameplay UI; `src/composables/`: API, audio, and speech helpers; `src/types/`: frontend contracts and game helpers.
-- `worker/`: Worker routing, auth, D1 access, and environment types; `migrations/`: D1 schema.
-- `scripts/`: Vite mock API implementations. `scripts/mock-api-plugin.ts` is wired into Vite; `scripts/dev-mock-api.ts` is not.
-- `public/audio/`: optional sound files; `src/composables/useAudio.ts` synthesizes fallback sounds if files cannot load.
-
-## Development Commands
+## Commands
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev                    # Vite on :5173; proxies /api to Worker on :8787
-pnpm dev:worker             # Wrangler local Worker, separate terminal
-MOCK_API=1 pnpm dev         # In-memory mock instead of Worker/D1; passcode: monikers
-pnpm db:migrate:local       # Apply D1 migrations locally
-pnpm typecheck              # Frontend and Worker TypeScript checks
-pnpm build                  # Frontend type-check and Vite production assets
-pnpm preview                # Build, then preview with Wrangler
-pnpm db:migrate:remote      # Apply production D1 migrations; requires access
-pnpm deploy                 # Build and deploy with Wrangler; requires access
+pnpm dev                       # game Vite on :5173; API proxies Worker on :8787
+pnpm dev:worker                # separate terminal, local Cloudflare Worker
+MOCK_API=1 pnpm dev            # game mock API (passcode: monikers)
+pnpm dev:lab                   # React Vite on :5174 + Node API on :3001
+pnpm test                      # lab and shared-package tests
+pnpm typecheck                 # game frontend and Worker
+pnpm build                     # only game assets; does not bundle lab
+pnpm build:lab                 # lab frontend separately
+pnpm db:migrate:local          # game D1, local
+pnpm deploy                    # game build + production Worker deploy
 ```
 
-## Code Conventions & Common Patterns
+- Root scripts delegate to workspace packages; run `pnpm --filter @monikers/game <script>` or `pnpm --filter @monikers/announcer-lab <script>` for app-specific commands.
+- `apps/game/wrangler.jsonc` retains production identity, binding, compatibility date, asset root, and D1 migrations relative to the game directory. Only the game deploy script invokes Wrangler; lab-only changes must not trigger production deployment automation.
+- Set `APP_PASSCODE` and `COOKIE_SECRET` in `apps/game/.dev.vars` (copy its example). The lab reads `OPENROUTER_API_KEY` from its Node environment or accepts an in-memory key through its local UI; neither server should be exposed publicly.
+- Use pnpm and the one root `pnpm-lock.yaml`; workspace imports use `workspace:*`. Do not add another package lock or build step for the announcer source package.
 
-- TypeScript is strict and no-emit in separate frontend/Worker configs; `@/*` resolves to `src/*`. Follow `.editorconfig`: UTF-8, LF, two spaces, final newline. Vue components use typed props/events, local screen state, and centralized app-level API state rather than a global store.
-- Keep JSON/API errors in the existing `ApiError` and Worker response patterns; preserve the 401-to-passcode behavior. Derive scores from persisted turns, not a separate mutable score counter. Keep game rotation and round transitions consistent with `src/types/game.ts` and the Worker.
-- `src/composables/useAudio.ts` falls back to synthesized sound; `useTts.ts` stores its enabled setting in localStorage. UI styling and motion follow `DESIGN.md` and tokens in `src/style.css`.
-- Do not assume a game creation is atomic across its D1 statements, or that the Worker verifies a posted turn against the current rotation; these are existing boundaries to account for when editing gameplay flows.
+## Verification
 
-## Important Files
+- `pnpm test` runs announcer tests; the game has no test suite. `pnpm typecheck` checks the game; `pnpm build` builds its production assets.
+- Manual game flows: `pnpm dev:worker` with local D1 migrations or `MOCK_API=1 pnpm dev`; verify auth, rotation, turns, and undo against the real Worker when changing persistence.
+- Manual lab flows: `pnpm dev:lab`, open :5174, inspect bootstrap, sessions, playback, auditions, and diagnostics. Archived session JSON must remain readable without migration.
+- Never deploy during local verification. Keep generated lab data, `.dev.vars`, `.env*`, `.wrangler`, `dist`, and `node_modules` out of git.
 
-- `src/App.vue`, `src/main.ts`, `src/types/game.ts`, `src/composables/useApi.ts`: frontend entry, state flow, shared frontend game logic, and HTTP boundary.
-- `worker/index.ts`, `worker/auth.ts`, `worker/db.ts`, `worker/types.ts`, `migrations/0001_init.sql`: API entry, sessions, persistence/DTOs, bindings, and schema.
-- `package.json`, `vite.config.ts`, `wrangler.jsonc`, `tsconfig.json`, `tsconfig.worker.json`: commands, local proxy/mock, deployment bindings, and TypeScript scopes.
-- `DESIGN.md`: visual guidance and UI conventions.
+## Changes
 
-## Runtime/Tooling Preferences
-
-- Use pnpm and the committed `pnpm-lock.yaml` (no pinned Node version or Bun requirement). Vite builds the Vue app; Wrangler runs/deploys the Cloudflare Worker, serves `dist/` as SPA assets, and binds D1 as `DB`.
-- Copy variable names from `.dev.vars.example` for local Worker secrets (`APP_PASSCODE`, `COOKIE_SECRET`); do not commit `.dev.vars` or local D1 state. The mock keeps auth, players, and games only in memory and does not exercise Worker/D1 behavior.
-
-## Testing & QA
-
-- There is currently no test runner, test script, test suite, or lint script. Use `pnpm typecheck` for static checks; `pnpm build` also validates the frontend production build.
-- For manual frontend flows use `MOCK_API=1 pnpm dev`; for integration behavior run the local Worker and apply local D1 migrations. Check authentication, game/round transitions, turn logging, and undo against the real Worker when changing API or persistence behavior.
-- Audio URLs expected by `useAudio.ts` are `/audio/countdown.mp3` and `/audio/time_up.mp3`; the current assets include `time_up_1.mp3` instead of `time_up.mp3`, so the latter uses synthesis unless the matching file is provided.
-
-## Working with Changes
-
-- Commit proactively after each coherent, verified change rather than accumulating unrelated work. Use Conventional Commit subjects such as `feat: add round transition`, `fix: restore turn rotation`, or `docs: update repository guidelines`.
-- Include only files and lines you changed; leave unrelated work in the shared worktree untouched.
+- Commit coherent verified changes with Conventional Commit subjects. Include only your edits; leave unrelated work untouched.

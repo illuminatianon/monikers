@@ -1,0 +1,1152 @@
+{
+  "modifiers": [
+    {
+      "tag": "[happy]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with happy delivery.",
+      "effect": "Warm, pleased tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[excited]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with excited delivery.",
+      "effect": "Energetic, eager tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[bored]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with bored delivery.",
+      "effect": "Flat, uninterested tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sad]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with sad delivery.",
+      "effect": "Sorrowful tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[distressed]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with distressed delivery.",
+      "effect": "Emotionally strained tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[angry]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with angry delivery.",
+      "effect": "Irritated or furious tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[nervous]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with nervous delivery.",
+      "effect": "Uneasy, apprehensive tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[fearful]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with fearful delivery.",
+      "effect": "Frightened tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[panicked]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with panicked delivery.",
+      "effect": "Urgent, alarmed tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[surprised]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with surprised delivery.",
+      "effect": "Startled reaction",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[disgusted]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with disgusted delivery.",
+      "effect": "Revulsed tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[disappointed]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with disappointed delivery.",
+      "effect": "Letdown or disapproval",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[hopeless]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with hopeless delivery.",
+      "effect": "Despairing tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[desperate]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with desperate delivery.",
+      "effect": "Urgently imploring tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[frustrated]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with frustrated delivery.",
+      "effect": "Thwarted, exasperated tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[worried]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with worried delivery.",
+      "effect": "Concerned tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[embarrassed]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with embarrassed delivery.",
+      "effect": "Self-conscious discomfort",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[guilty]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with guilty delivery.",
+      "effect": "Remorseful tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[curious]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with curious delivery.",
+      "effect": "Inquisitive interest",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[puzzled]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with puzzled delivery.",
+      "effect": "Confused uncertainty",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[thoughtful]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with thoughtful delivery.",
+      "effect": "Reflective consideration",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[confident]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with confident delivery.",
+      "effect": "Assured conviction",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[serious]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with serious delivery.",
+      "effect": "Sober, earnest tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[commanding]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with commanding delivery.",
+      "effect": "Authoritative directive tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[pleading]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with pleading delivery.",
+      "effect": "Appealing, beseeching tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[reassuring]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with reassuring delivery.",
+      "effect": "Calming assurance",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sarcastic]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with sarcastic delivery.",
+      "effect": "Ironic, cutting delivery",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sympathetic]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with sympathetic delivery.",
+      "effect": "Compassionate concern",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[indifferent]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with indifferent delivery.",
+      "effect": "Detached, unconcerned tone",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[very low pitch]",
+      "category": "pitch",
+      "description": "Direct the following spoken segment with very low pitch delivery.",
+      "effect": "Very substantially lower vocal pitch",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[low pitch]",
+      "category": "pitch",
+      "description": "Direct the following spoken segment with low pitch delivery.",
+      "effect": "Lower vocal pitch",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[high pitch]",
+      "category": "pitch",
+      "description": "Direct the following spoken segment with high pitch delivery.",
+      "effect": "Higher vocal pitch",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[very high pitch]",
+      "category": "pitch",
+      "description": "Direct the following spoken segment with very high pitch delivery.",
+      "effect": "Very substantially higher vocal pitch",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[very slow]",
+      "category": "pacing",
+      "description": "Direct the following spoken segment with very slow delivery.",
+      "effect": "Greatly reduced speaking pace",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[slow]",
+      "category": "pacing",
+      "description": "Direct the following spoken segment with slow delivery.",
+      "effect": "Reduced speaking pace",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[fast]",
+      "category": "pacing",
+      "description": "Direct the following spoken segment with fast delivery.",
+      "effect": "Increased speaking pace",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[very fast]",
+      "category": "pacing",
+      "description": "Direct the following spoken segment with very fast delivery.",
+      "effect": "Greatly increased speaking pace",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[very quiet]",
+      "category": "volume",
+      "description": "Direct the following spoken segment with very quiet delivery.",
+      "effect": "Barely audible volume",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[quiet]",
+      "category": "volume",
+      "description": "Direct the following spoken segment with quiet delivery.",
+      "effect": "Subdued volume",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[loud]",
+      "category": "volume",
+      "description": "Direct the following spoken segment with loud delivery.",
+      "effect": "Raised volume",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[very loud]",
+      "category": "volume",
+      "description": "Direct the following spoken segment with very loud delivery.",
+      "effect": "Strongly projected volume",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[hurried]",
+      "category": "pacing",
+      "description": "Direct the following spoken segment with hurried delivery.",
+      "effect": "Rushed cadence",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[stammering]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with stammering delivery.",
+      "effect": "Hesitant, broken speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[whispering]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with whispering delivery.",
+      "effect": "Breathy, unvoiced speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[soft]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with soft delivery.",
+      "effect": "Gentle, light delivery",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[shouting]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with shouting delivery.",
+      "effect": "Forceful raised-voice speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[muttering]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with muttering delivery.",
+      "effect": "Low, indistinct speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[weak]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with weak delivery.",
+      "effect": "Faint, depleted delivery",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[tired]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with tired delivery.",
+      "effect": "Fatigued delivery",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[in pain]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with in pain delivery.",
+      "effect": "Pained vocal delivery",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[panting]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with panting delivery.",
+      "effect": "Breathless speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[laughing]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with laughing delivery.",
+      "effect": "Laughter-colored speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[crying]",
+      "category": "emotion",
+      "description": "Direct the following spoken segment with crying delivery.",
+      "effect": "Tearful speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[trembling]",
+      "category": "speaking-style",
+      "description": "Direct the following spoken segment with trembling delivery.",
+      "effect": "Shaky, quavering speech",
+      "scope": "following text until a new tag",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[laughs]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible laugh",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[chuckles]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Short, restrained laugh",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[giggles]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Light, repeated laughter",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[whimpers]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Small distressed vocalization",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[cries]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible crying",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sobs]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Broken, sobbing breaths",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[wails]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Sustained lamenting cry",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[screams]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "High-intensity scream",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[scoffs]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible derisive exhalation",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[inhales]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible inward breath",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[inhales deeply]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Deep inward breath",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[gasps]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Sudden sharp inward breath",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[exhales]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible outward breath",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[exhales sharply]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Sharp outward breath",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sighs]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Long exhalation expressing feeling",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[pants]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Short, rapid breaths",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[wheezing]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Rasping, labored breath",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[clears throat]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible throat clearing",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[coughs]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible cough",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[grunts]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Short guttural exertion",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[groans]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Low, prolonged vocalization",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sniffs]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible nasal inhale",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[sneezes]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible sneeze",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[smacks lips]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible lip smack",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[clicks tongue]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible tongue click",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[yawns]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible yawn",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": true
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[laughing hysterically]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Uncontrolled, intense laughter",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    },
+    {
+      "tag": "[swallows]",
+      "category": "vocal",
+      "description": "Trigger a standalone vocal event here, rather than speaking its tag.",
+      "effect": "Audible swallow",
+      "scope": "insertion point",
+      "compatibility": {
+        "http": true,
+        "webSocket": false
+      },
+      "source": "https://docs.byteplus.com/en/docs/byteplusvoice/audiotags",
+      "status": "byteplus-documented",
+      "openRouterStatus": "unverified"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Monikers Announcer Lab",
+  "fontFamily": "Public Sans, ui-sans-serif, system-ui, sans-serif",
+  "tokens": {
+    "shell": "#253e58",
+    "ground": "#dfe7e9",
+    "configuration": "#edf2f0",
+    "analysis": "#e9f0f2",
+    "action": "#27678b",
+    "accent": "#84d1c4",
+    "ink": "#23394c"
+  }
+}
